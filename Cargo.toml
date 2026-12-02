@@ -1,0 +1,28 @@
+[package]
+name = "shrimp-sql"
+version = "0.1.0"
+edition = "2024"
+description = "ShrimpSQL: a from-scratch key-value database engine"
+license = "MIT"
+readme = "README.md"
+keywords = ["database", "key-value", "storage-engine"]
+categories = ["database-implementations"]
+
+[lib]
+name = "shrimp_sql"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shrimp-cli"
+path = "src/main.rs"
+
+[[example]]
+name = "basic_usage"
+path = "examples/basic_usage.rs"
+
+[dependencies]
+crc32fast = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
