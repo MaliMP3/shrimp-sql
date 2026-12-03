@@ -1,5 +1,3 @@
-//! Recovery of incomplete trailing writes.
-
 use std::fs::OpenOptions;
 use std::io::Write;
 
@@ -65,7 +63,7 @@ fn truncates_partial_prefix_only_tail() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("prefix.db");
     let mut bytes = write_valid_db_with_one_record(&path);
-    bytes.push(1); // lone op byte of a torn record
+    bytes.push(1);
     std::fs::write(&path, &bytes).unwrap();
 
     let db = Database::open(&path).unwrap();
@@ -90,7 +88,7 @@ fn append_failure_does_not_poison_index() {
 
     let before = std::fs::metadata(&path).unwrap().len();
     let mut file = OpenOptions::new().append(true).open(&path).unwrap();
-    // Fewer than 9 bytes: incomplete prefix tail, not corruption.
+
     file.write_all(&[1, 0, 0, 0, 10]).unwrap();
     drop(file);
 
@@ -105,8 +103,6 @@ fn oversized_declared_length_at_eof_is_corruption() {
     let path = dir.path().join("oversize.db");
     let mut bytes = write_valid_db_with_one_record(&path);
 
-    // Full 9-byte prefix: Put, key_len=1_000_000, value_len=0. Within file
-    // remainder but above a tight config max -> corruption, not truncation.
     bytes.extend_from_slice(&[1]);
     bytes.extend_from_slice(&1_000_000u32.to_le_bytes());
     bytes.extend_from_slice(&0u32.to_le_bytes());
@@ -128,7 +124,6 @@ fn valid_prefix_short_body_is_incomplete_tail() {
     let full = write_valid_db_with_one_record(&path);
     let second = encode_record(&Record::put(b"x".to_vec(), b"yy".to_vec())).unwrap();
 
-    // Keep a complete valid prefix (9 bytes) but drop the body+crc.
     let mut bytes = full.clone();
     bytes.extend_from_slice(&second[..9]);
     std::fs::write(&path, &bytes).unwrap();

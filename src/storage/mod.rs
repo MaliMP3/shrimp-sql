@@ -1,8 +1,7 @@
-//! Physical storage: file I/O, binary codec, and recovery.
-
 pub mod backend;
 pub mod codec;
 pub mod file;
+pub mod page;
 pub mod record;
 pub mod recovery;
 

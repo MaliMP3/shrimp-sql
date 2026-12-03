@@ -1,5 +1,3 @@
-//! Detection of invalid headers, versions, and checksums.
-
 use shrimp_sql::storage::codec::{FORMAT_VERSION, HEADER_SIZE, encode_header, encode_record};
 use shrimp_sql::storage::record::Record;
 use shrimp_sql::{Database, DatabaseConfig, Error};
@@ -126,7 +124,7 @@ fn rejects_delete_with_nonzero_value_len() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("bad_delete.db");
     let mut bytes = encode_header().to_vec();
-    // op=Delete(2), key_len=1, value_len=1
+
     bytes.extend_from_slice(&[2, 1, 0, 0, 0, 1, 0, 0, 0]);
     bytes.push(b'k');
     bytes.push(b'v');

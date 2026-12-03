@@ -1,11 +1,7 @@
-//! `shrimp-cli` - minimal development and diagnostics CLI for ShrimpSQL.
-//!
-//! Keys and values on the command line are taken as OS strings converted to
-//! UTF-8 lossy bytes for input. Printed output uses UTF-8 lossy decoding as
-//! well: non-UTF-8 payloads are shown with replacement characters. Prefer the
-//! Rust API when you need exact binary fidelity.
+mod banner;
 
 use std::env;
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use shrimp_sql::{Database, Error, Result};
@@ -23,6 +19,7 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let mut args = env::args().skip(1);
     let Some(command) = args.next() else {
+        let _ = banner::print_welcome(&mut io::stdout());
         print_usage();
         return Err(Error::Usage("missing command".into()));
     };
@@ -52,7 +49,6 @@ fn run() -> Result<()> {
             let db = Database::open(&path)?;
             match db.get(key.as_bytes())? {
                 Some(value) => {
-                    // Lossy on purpose: CLI is a text tool, not a binary dump.
                     println!("{}", String::from_utf8_lossy(&value));
                 }
                 None => {
@@ -84,7 +80,6 @@ fn run() -> Result<()> {
             let mut entries = db.scan()?;
             entries.sort_by(|a, b| a.0.cmp(&b.0));
             for (key, value) in entries {
-                // Lossy UTF-8 rendering for human-readable diagnostics.
                 println!(
                     "{}\t{}",
                     String::from_utf8_lossy(&key),
@@ -92,8 +87,13 @@ fn run() -> Result<()> {
                 );
             }
         }
+        "welcome" => {
+            reject_extra(&mut args)?;
+            banner::print_welcome(&mut io::stdout()).map_err(Error::from)?;
+        }
         "help" | "-h" | "--help" => {
             reject_extra(&mut args)?;
+            let _ = banner::print_welcome(&mut io::stdout());
             print_usage();
         }
         other => {
@@ -117,17 +117,20 @@ fn reject_extra(args: &mut impl Iterator<Item = String>) -> Result<()> {
 }
 
 fn print_usage() {
-    eprintln!(
+    let _ = writeln!(
+        io::stderr(),
         "\
 shrimp-cli - ShrimpSQL development CLI
 
 Usage:
+  shrimp-cli welcome
   shrimp-cli init   <path>
   shrimp-cli set    <path> <key> <value>
   shrimp-cli get    <path> <key>
   shrimp-cli delete <path> <key>
   shrimp-cli exists <path> <key>
   shrimp-cli scan   <path>
+  shrimp-cli help
 
 Notes:
   Keys/values are treated as UTF-8 text on the CLI.

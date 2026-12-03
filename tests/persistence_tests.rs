@@ -1,5 +1,3 @@
-//! Persistence across process-equivalent open/close cycles.
-
 use shrimp_sql::{Database, DatabaseConfig, Durability};
 use tempfile::tempdir;
 

@@ -1,12 +1,14 @@
 [package]
 name = "shrimp-sql"
-version = "0.1.0"
+version = "2.0.0"
 edition = "2024"
+rust-version = "1.85"
 description = "ShrimpSQL: a from-scratch key-value database engine"
 license = "MIT"
 readme = "README.md"
 keywords = ["database", "key-value", "storage-engine"]
 categories = ["database-implementations"]
+repository = "https://github.com/MaliMP3/shrimp-sql"
 
 [lib]
 name = "shrimp_sql"
@@ -20,9 +22,24 @@ path = "src/main.rs"
 name = "basic_usage"
 path = "examples/basic_usage.rs"
 
+[[example]]
+name = "database_usage"
+path = "examples/database_usage.rs"
+
+[[example]]
+name = "paged_database_usage"
+path = "examples/paged_database_usage.rs"
+
 [dependencies]
 crc32fast = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+terminal_size = "0.4"
 thiserror = "2"
 
 [dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
 tempfile = "3"
+
+[[bench]]
+name = "paged_storage"
+harness = false

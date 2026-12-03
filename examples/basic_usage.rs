@@ -1,5 +1,3 @@
-//! Basic persistence example for ShrimpSQL.
-
 use std::error::Error;
 
 use shrimp_sql::Database;
@@ -28,6 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 String::from_utf8_lossy(&value)
             );
         }
+        db.close()?;
     }
 
     Ok(())

@@ -1,5 +1,11 @@
 # ShrimpSQL Storage Format (v1)
 
+Este documento descreve o formato append-only **`SHRIMPSQ`** usado por
+`Database`. O formato paginado **`SHRPAGE`** (Phase 2) é independente: ver
+`src/storage/page/format.rs`, [`BTREE.md`](BTREE.md) e
+[`PAGED_DATABASE.md`](PAGED_DATABASE.md). Não há migração automática entre os
+dois.
+
 Endianness: little-endian for all multi-byte integers.
 Checksum: CRC-32 (`crc32fast`, ISO 3309 / zlib polynomial).
 
@@ -46,9 +52,9 @@ bytes; they append a new record. Compaction is not part of format v1.
 ### Version policy
 
 Opening a file with an unknown `version` fails with `UnsupportedVersion`.
-There is no automatic migration in Phase 1. Format v1 was not changed during
-hardening; stricter validation of already-reserved fields does not bump the
-version.
+There is no automatic migration from v1 to the paged format. Format v1 was not
+changed during Phase 2; stricter validation of already-reserved fields does not
+bump the version.
 
 ## Record layout
 

@@ -1,8 +1,3 @@
-//! Pluggable byte-store backends used by [`super::file::DatabaseFile`].
-//!
-//! Production code uses [`OsBackend`]. Tests can inject deterministic I/O
-//! failures through [`MemBackend`].
-
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -10,7 +5,6 @@ use std::path::Path;
 use crate::error::{Error, Result};
 use crate::storage::codec;
 
-/// Low-level read/write/sync operations over a contiguous byte image.
 pub(crate) trait IoBackend: Send {
     fn len(&mut self) -> Result<u64>;
     fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()>;
@@ -20,7 +14,6 @@ pub(crate) trait IoBackend: Send {
     fn sync_all(&mut self) -> Result<()>;
 }
 
-/// Operating-system file backend.
 #[derive(Debug)]
 pub(crate) struct OsBackend {
     file: File,
@@ -51,10 +44,6 @@ impl OsBackend {
         Ok(Self { file })
     }
 
-    /// Create if missing, otherwise open.
-    ///
-    /// Uses `create_new` first and falls back on `AlreadyExists` so we do not
-    /// depend on a TOCTOU `exists()` check.
     pub(crate) fn open_or_create(path: &Path) -> Result<Self> {
         match Self::create(path) {
             Ok(backend) => Ok(backend),
@@ -97,26 +86,24 @@ impl IoBackend for OsBackend {
     }
 }
 
-/// In-memory backend with optional scripted failures (unit tests only).
 #[cfg(test)]
 #[derive(Debug, Default)]
 pub(crate) struct MemBackend {
     data: Vec<u8>,
-    /// Fail the next `append` without writing any bytes.
+
     pub fail_next_append: bool,
-    /// When set, the next `append` writes only this many bytes, then errors.
+
     pub append_partial_then_fail: Option<usize>,
-    /// Fail the next N `sync_data` / `sync_all` calls.
+
     pub fail_sync_count: u32,
-    /// Fail the next `truncate` call when `true`.
+
     pub fail_next_truncate: bool,
-    /// Fail the next `read_at` call when `true`.
+
     pub fail_next_read: bool,
 }
 
 #[cfg(test)]
 impl MemBackend {
-    /// Create an empty image and write a valid header.
     pub(crate) fn with_header() -> Self {
         Self {
             data: codec::encode_header().to_vec(),
@@ -124,7 +111,6 @@ impl MemBackend {
         }
     }
 
-    /// Wrap an existing raw image.
     pub(crate) fn from_bytes(data: Vec<u8>) -> Self {
         Self {
             data,
@@ -132,7 +118,6 @@ impl MemBackend {
         }
     }
 
-    /// Convenience: fail exactly one upcoming sync.
     pub(crate) fn fail_next_sync(&mut self) {
         self.fail_sync_count = self.fail_sync_count.saturating_add(1);
     }

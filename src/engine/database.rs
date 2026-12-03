@@ -1,5 +1,3 @@
-//! Public [`Database`] API: open, CRUD, scan, and flush.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -11,7 +9,6 @@ use crate::storage::file::DatabaseFile;
 use crate::storage::record::{Record, RecordPosition};
 use crate::storage::recovery;
 
-/// Shared mutable engine state protected by a mutex for single-process safety.
 #[derive(Debug)]
 struct Inner {
     path: PathBuf,
@@ -19,53 +16,20 @@ struct Inner {
     index: MemoryIndex,
     config: DatabaseConfig,
     closed: bool,
-    /// Set when a write fails and rolling the file back also fails.
+
     faulted: Option<String>,
 }
 
-/// Append-only key-value database handle.
-///
-/// # Concurrency
-///
-/// Safe for concurrent use within a **single process** via an internal mutex.
-/// Opening the same file from multiple processes is unsupported and may
-/// corrupt the database.
-///
-/// # Closing
-///
-/// [`Database::close`] attempts `sync_all`. On success the handle is marked
-/// closed and further calls return [`Error::Closed`]. On sync failure the
-/// handle stays open so the caller can retry; it is not marked closed.
-/// Closing an already-closed handle is a no-op success.
-///
-/// # Faulted state
-///
-/// If a write fails and rolling the file back cannot be completed (truncate
-/// fails, or a required post-truncate sync fails under
-/// [`Durability::Synchronous`]), the handle enters a faulted state.
-/// Subsequent operations return [`Error::Faulted`] until the process discards
-/// the handle and reopens the file (reopen runs recovery).
-///
-/// # Rollback durability
-///
-/// On write failure the engine truncates back to the pre-write length and does
-/// **not** update the index. Under [`Durability::Synchronous`], that truncate
-/// is followed by `sync_data` before the rollback is treated as successful.
-/// Under [`Durability::Buffered`], truncate success is enough for the in-process
-/// view; the truncation itself is not force-synced (same honesty as normal
-/// buffered writes). Neither policy claims absolute hardware durability.
 #[derive(Debug)]
 pub struct Database {
     inner: Mutex<Inner>,
 }
 
 impl Database {
-    /// Open an existing database or create a new one at `path`.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
         Self::open_with_config(path, DatabaseConfig::default())
     }
 
-    /// Open or create a database with an explicit configuration.
     pub fn open_with_config<P: AsRef<Path>>(path: P, config: DatabaseConfig) -> Result<Self> {
         config.validate()?;
         let path = path.as_ref().to_path_buf();
@@ -84,7 +48,6 @@ impl Database {
         })
     }
 
-    /// Build a database around an existing file handle (unit tests).
     #[cfg(test)]
     pub(crate) fn from_parts(
         path: PathBuf,
@@ -111,7 +74,6 @@ impl Database {
             .map_err(|_| Error::Usage("database mutex poisoned".into()))
     }
 
-    /// Insert or update `key` with `value`.
     pub fn set(&self, key: &[u8], value: &[u8]) -> Result<()> {
         let mut inner = self.lock()?;
         Self::ensure_usable(&inner)?;
@@ -119,12 +81,11 @@ impl Database {
 
         let record = Record::put(key.to_vec(), value.to_vec());
         let position = Self::append_record(&mut inner, &record)?;
-        // Index is updated only after durability steps succeed.
+
         inner.index.insert(key.to_vec(), position);
         Ok(())
     }
 
-    /// Fetch the current value for `key`, if any.
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let mut inner = self.lock()?;
         Self::ensure_usable(&inner)?;
@@ -137,14 +98,12 @@ impl Database {
         Ok(Some(value))
     }
 
-    /// Return true if `key` is currently live.
     pub fn exists(&self, key: &[u8]) -> Result<bool> {
         let inner = self.lock()?;
         Self::ensure_usable(&inner)?;
         Ok(inner.index.contains_key(key))
     }
 
-    /// Delete `key`. Idempotent: deleting a missing key succeeds.
     pub fn delete(&self, key: &[u8]) -> Result<()> {
         let mut inner = self.lock()?;
         Self::ensure_usable(&inner)?;
@@ -160,9 +119,6 @@ impl Database {
         Ok(())
     }
 
-    /// Iterate all live key/value pairs.
-    ///
-    /// Order is unspecified (HashMap iteration order).
     pub fn scan(&self) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
         let mut inner = self.lock()?;
         Self::ensure_usable(&inner)?;
@@ -178,9 +134,6 @@ impl Database {
         Ok(out)
     }
 
-    /// Flush pending OS buffers for this database file.
-    ///
-    /// This is not an absolute guarantee against hardware failure.
     pub fn flush(&self) -> Result<()> {
         let mut inner = self.lock()?;
         Self::ensure_usable(&inner)?;
@@ -188,29 +141,22 @@ impl Database {
         Ok(())
     }
 
-    /// Path of the underlying database file.
     pub fn path(&self) -> Result<PathBuf> {
         let inner = self.lock()?;
         Self::ensure_usable(&inner)?;
         Ok(inner.path.clone())
     }
 
-    /// Number of live keys currently in the index.
     pub fn len(&self) -> Result<usize> {
         let inner = self.lock()?;
         Self::ensure_usable(&inner)?;
         Ok(inner.index.len())
     }
 
-    /// Whether the index contains no live keys.
     pub fn is_empty(&self) -> Result<bool> {
         Ok(self.len()? == 0)
     }
 
-    /// Close the database after a best-effort full sync.
-    ///
-    /// On sync success the handle is marked closed. On sync failure the handle
-    /// remains open and the error is returned. Already-closed handles succeed.
     pub fn close(&self) -> Result<()> {
         let mut inner = self.lock()?;
         if let Some(reason) = &inner.faulted {
@@ -250,8 +196,6 @@ impl Database {
         Ok(())
     }
 
-    /// Append a record. Index updates happen only in the caller after this
-    /// returns `Ok`, which means append (+ sync when required) succeeded.
     fn append_record(inner: &mut Inner, record: &Record) -> Result<RecordPosition> {
         let start = inner.file.len()?;
         let bytes = codec::encode_record(record)?;
@@ -274,16 +218,6 @@ impl Database {
         }
     }
 
-    /// Restore the file to `start` after a failed write.
-    ///
-    /// Always attempts `truncate(start)`. Under [`Durability::Synchronous`],
-    /// also requires a successful `sync_data` before treating the rollback as
-    /// confirmed. Truncate or required sync failure marks the handle faulted
-    /// and returns [`Error::Faulted`], preserving both the original write error
-    /// and the rollback error in the diagnostic message.
-    ///
-    /// A successful rollback returns `original` so the caller still sees the
-    /// write failure; the index is left unchanged by design.
     fn rollback_or_fault(inner: &mut Inner, start: u64, original: Error) -> Error {
         if let Err(truncate_err) = inner.file.truncate(start) {
             return Self::fault_after_rollback(inner, &original, "truncate", &truncate_err);
@@ -377,7 +311,7 @@ mod hardening_tests {
 
         {
             let mut inner = db.lock().unwrap();
-            // Write a few bytes then fail; rollback must truncate + sync.
+
             inner.file.mem_mut().unwrap().append_partial_then_fail = Some(3);
         }
 
@@ -426,7 +360,7 @@ mod hardening_tests {
 
         {
             let mut inner = db.lock().unwrap();
-            // First sync fails (post-append); rollback truncate then sync succeeds.
+
             inner.file.mem_mut().unwrap().fail_sync_count = 1;
         }
 
@@ -446,7 +380,7 @@ mod hardening_tests {
 
         {
             let mut inner = db.lock().unwrap();
-            // 1st sync: post-append failure; 2nd sync: rollback sync failure.
+
             inner.file.mem_mut().unwrap().fail_sync_count = 2;
         }
 
@@ -518,7 +452,7 @@ mod hardening_tests {
         db.close().unwrap();
         assert!(matches!(db.get(b"a").unwrap_err(), Error::Closed));
         assert!(matches!(db.set(b"b", b"2").unwrap_err(), Error::Closed));
-        db.close().unwrap(); // idempotent
+        db.close().unwrap();
     }
 
     #[test]
@@ -549,7 +483,7 @@ mod hardening_tests {
         let mut bytes = encode_header().to_vec();
         bytes
             .extend_from_slice(&encode_record(&Record::put(b"k".to_vec(), b"v".to_vec())).unwrap());
-        bytes.extend_from_slice(&[1, 0, 0]); // torn prefix
+        bytes.extend_from_slice(&[1, 0, 0]);
         let file = DatabaseFile::mem_from_bytes(bytes);
         let db = Database::from_parts(PathBuf::from("mem://torn"), file, DatabaseConfig::default())
             .unwrap();

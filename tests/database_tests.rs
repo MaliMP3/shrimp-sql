@@ -1,5 +1,3 @@
-//! Core CRUD and concurrency tests for ShrimpSQL.
-
 use std::sync::Arc;
 use std::thread;
 

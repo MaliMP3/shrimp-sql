@@ -1,6 +1,6 @@
 # ShrimpSQL Roadmap
 
-## Phase 1 - Foundation (current)
+## Phase 1 - Foundation (done)
 
 - [x] Physical database file with versioned binary header
 - [x] Append-only Put / Delete records with CRC-32
@@ -18,11 +18,21 @@
 
 ## Phase 2 - Storage Engine
 
-- Page management
-- Buffer pool
-- B-Tree (or similar) on-disk index
-- Compaction / garbage collection of superseded records
-- Pluggable storage strategies
+- [x] Stage A: page constants, `PageId`, `PageType`, header codec, CRC32
+- [x] Stage B: Superblock encode/decode + create/load page-0 file
+- [x] Stage C: random-access `PagedIo` (`OsPagedFile`) independent of v1
+- [x] Stage D: `PageManager` (allocate/free/read/write, free list, open recovery)
+- [x] Stage E: `BufferPool` (Clock eviction, pin/unpin, dirty flush)
+- [x] Stage F: persistent B+Tree (`get`/`insert`/split/validate; no WAL)
+- [x] Stage G: paged compaction (rewrite + rename; drop free/orphans)
+- [x] Stage H: hardening / stress / fault-injection / property tests
+- [x] Stage I: Criterion benches + oneshot perf notes (`docs/BENCHMARKS.md`)
+- [x] Stage J: `PagedDatabase` API over B+Tree (parallel to v1 `Database`)
+- [x] Stage K: release prep for crate `2.0.0` (audit, examples, docs, changelog;
+      no new engine features)
+- [ ] Compaction of append-only v1 log / superseded records
+- [ ] Delete / scan on paged API; optional public compact
+- [ ] Pluggable storage strategies / KV-on-pages (not replacing v1 silently)
 
 ## Phase 3 - Reliability
 
@@ -45,7 +55,7 @@
 - Query / scan optimizations
 - Advanced concurrency control
 - Metrics and observability
-- Benchmarks
+- Broader benchmark suites
 - Optional replication prototypes
 
 ## Phase 6 - Distributed System
