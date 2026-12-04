@@ -67,3 +67,22 @@ FROM aquario
 GLUE WITH oceano ON aquario.oceano_id = oceano.id
 WHERE oceano.tipo_agua = 'doce'
 SORT BY aquario.nome;
+
+UPDATE oceano SET tamanho_cm = 6.0 WHERE nome = 'camarao-pistola';
+
+BRINGME nome, tamanho_cm FROM oceano WHERE nome = 'camarao-pistola';
+
+FISH OUT aquario WHERE nome = 'camarao-tigre';
+
+BRINGME COUNT(*) FROM aquario;
+
+HATCH TABLE rascunho (
+  id INTEGER NOT NULL,
+  nota STRING NOT NULL
+);
+
+ADD INTO rascunho (id, nota) VALUES (1, 'temporario');
+
+SINK TABLE rascunho;
+
+TABLES

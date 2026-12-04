@@ -6,8 +6,8 @@ que manda texto para o motor.
 
 Estado atual: lexer/parser/AST, análise semântica, logical + physical planner,
 executor materializado (`run_bringme` / `run_sql`), e shell interativo.
-`HATCH TABLE` e `ADD INTO` (literais) executam via `run_sql`. `UPDATE` /
-`FISH OUT` / `SINK` / `RESHAPE` ainda não. Catálogo: `PersistentCatalog` ou
+`HATCH TABLE`, `ADD INTO` (literais), `UPDATE`, `FISH OUT` e `SINK TABLE`
+executam via `run_sql`. `RESHAPE` ainda não. Catálogo: `PersistentCatalog` ou
 `MemoryCatalog`.
 
 ## Objetivos
@@ -89,6 +89,28 @@ join_clause =
 order_item = expression [ASC | DESC]
 ```
 
+## Gramática DML / DDL (via `run_sql`)
+
+```
+update =
+  UPDATE table_name
+  SET column "=" expression {"," column "=" expression}
+  [WHERE expression]
+  ";"
+
+delete =
+  FISH OUT table_name
+  [WHERE expression]
+  ";"
+
+drop_table =
+  SINK TABLE table_name
+  ";"
+```
+
+`UPDATE SET` avalia expressões no escopo da tabela (sem agregados).
+`ADD INTO … VALUES` continua só com literais.
+
 Regras de JOIN (parser):
 
 - `CROSS GLUE WITH` **não** aceita `ON`.
@@ -116,8 +138,9 @@ projeção é `SelectItem::Star`. `tabela.*` é coluna com nome `*`.
 - `Expression::{Literal, Column, Unary, Binary, Function, Star}`
 - `JoinClause`, `OrderByClause`, `TableReference`, `ColumnReference`
 
-`HATCH TABLE` e `ADD INTO … VALUES` (literais) parseiam e executam via
-`run_sql`. `UPDATE` / `FISH OUT` ainda não têm execução.
+`HATCH TABLE`, `ADD INTO … VALUES` (literais), `UPDATE … SET`, `FISH OUT` e
+`SINK TABLE` parseiam e executam via `run_sql` (não passam por `analyze()` /
+planner).
 
 ## Análise semântica (etapa 2)
 
@@ -295,7 +318,8 @@ e retorna [`ExecuteOutput`] com:
 fase retorna a própria variante (`Error::Lex`, `Parse`, `Semantic`, `Plan`,
 `Execute`, …).
 
-`run_sql` aceita também `HATCH TABLE` e `ADD INTO` (literais em `VALUES`).
+`run_sql` aceita também `HATCH TABLE`, `ADD INTO` (literais em `VALUES`),
+`UPDATE … SET`, `FISH OUT` e `SINK TABLE`.
 
 ```rust
 use shrimp_sql::query::run_bringme;
@@ -316,8 +340,8 @@ Coberto por essa API de consulta: projeção, `WHERE`, joins
 - Execução materializada em memória (herda `scan_prefix` / TableScan).
 - Sort vs Distinct/GROUP BY: políticas de Float diferentes (ordem total vs
   igualdade canônica); documentado acima.
-- `HATCH TABLE` e `ADD INTO` (literais) via `run_sql` / shell; sem `UPDATE` /
-  `FISH OUT` / `SINK TABLE` ainda.
+- `HATCH TABLE`, `ADD INTO` (literais), `UPDATE`, `FISH OUT` e `SINK TABLE` via
+  `run_sql` / shell; sem `RESHAPE TABLE` ainda.
 - `PersistentCatalog` normaliza nomes para lowercase (unquoted); não registra
   identificadores quoted case-sensitive.
 - Sem `IS NULL` / `BETWEEN` / subqueries.

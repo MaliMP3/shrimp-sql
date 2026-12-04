@@ -32,7 +32,8 @@ src/
 Caminho de query: `tokenize` → `parse` → `analyze` → `plan` → `lower` → `execute`.
 
 - `run_bringme`: só `BRINGME`
-- `run_sql`: também `HATCH TABLE` e `ADD INTO` (literais)
+- `run_sql`: também `HATCH TABLE`, `ADD INTO` (literais), `UPDATE`, `FISH OUT`,
+  `SINK TABLE`
 
 Catálogos: `MemoryCatalog` ou `PersistentCatalog` (keyspace `\0SHRREL\x01`).
 

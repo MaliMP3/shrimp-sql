@@ -84,6 +84,18 @@ fn demo_steps() -> &'static [&'static [&'static str]] {
             "GROUP BY tipo_agua",
             "HAVING COUNT(*) > 1;",
         ],
+        &["UPDATE oceano SET tamanho_cm = 6.0 WHERE nome = 'camarao-pistola';"],
+        &["BRINGME nome, tamanho_cm FROM oceano WHERE nome = 'camarao-pistola';"],
+        &["FISH OUT aquario WHERE nome = 'camarao-tigre';"],
+        &["BRINGME COUNT(*) FROM aquario;"],
+        &[
+            "HATCH TABLE rascunho (",
+            "  id INTEGER NOT NULL,",
+            "  nota STRING NOT NULL",
+            ");",
+        ],
+        &["ADD INTO rascunho (id, nota) VALUES (1, 'temporario');"],
+        &["SINK TABLE rascunho;"],
         &["TABLES"],
     ]
 }

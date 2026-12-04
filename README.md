@@ -110,9 +110,12 @@ Statements terminam em `;` e podem ser multilinha. Suportados no shell via
 
 - `HATCH TABLE …` (criar tabela)
 - `ADD INTO … VALUES …` (inserir literais)
+- `UPDATE … SET …` (atualizar; `WHERE` opcional)
+- `FISH OUT …` (apagar linhas; `WHERE` opcional)
+- `SINK TABLE …` (dropar tabela e linhas)
 - `BRINGME …` (consulta)
 
-Ainda não: `UPDATE`, `FISH OUT`, `SINK TABLE`, `RESHAPE TABLE`.
+Ainda não: `RESHAPE TABLE`.
 
 Playbook para colar à mão:
 [`examples/shell_playbook.shrimp`](examples/shell_playbook.shrimp).
@@ -131,7 +134,8 @@ cargo run -- iniciar
 ```
 
 Usa `./data/demo_video.db` (apagado e recriado a cada execução). Tabelas de
-exemplo: `oceano` e `aquario` (nomes, tamanho, água doce/salgada, pH).
+exemplo: `oceano` e `aquario` (nomes, tamanho, água doce/salgada, pH). No fim
+mostra também `UPDATE`, `FISH OUT` e `SINK TABLE`.
 
 ---
 
@@ -159,9 +163,9 @@ exemplo: `oceano` e `aquario` (nomes, tamanho, água doce/salgada, pH).
 | `HATCH TABLE` | `CREATE TABLE` | executa (`run_sql` / shell) |
 | `ADD INTO` | `INSERT INTO` | executa (só literais em `VALUES`) |
 | `VALUES` | `VALUES` | executa com `ADD INTO` |
-| `UPDATE` / `SET` | `UPDATE` / `SET` | reconhecido, não executa |
-| `FISH OUT` | `DELETE FROM` | reconhecido, não executa |
-| `SINK TABLE` | `DROP TABLE` | keyword, não implementado |
+| `UPDATE` / `SET` | `UPDATE` / `SET` | executa (`run_sql` / shell) |
+| `FISH OUT` | `DELETE FROM` | executa (`run_sql` / shell) |
+| `SINK TABLE` | `DROP TABLE` | executa (`run_sql` / shell) |
 | `RESHAPE TABLE` | `ALTER TABLE` | keyword, não implementado |
 | `AND` / `OR` / `NOT` | iguais | executa |
 | `NULL` / `TRUE` / `FALSE` | iguais | executa |
@@ -204,6 +208,10 @@ BRINGME aquario.nome, oceano.tipo_agua
 FROM aquario
 GLUE WITH oceano
   ON aquario.oceano_id = oceano.id;
+
+UPDATE oceano SET tamanho_cm = 6.0 WHERE nome = 'camarao-pistola';
+FISH OUT aquario WHERE nome = 'camarao-tigre';
+SINK TABLE rascunho;
 ```
 
 ---
@@ -229,7 +237,7 @@ let out = run_sql(
 ```
 
 - `run_bringme`: só `BRINGME`
-- `run_sql`: `BRINGME`, `HATCH TABLE`, `ADD INTO`
+- `run_sql`: `BRINGME`, `HATCH TABLE`, `ADD INTO`, `UPDATE`, `FISH OUT`, `SINK TABLE`
 - `ExecuteOutput`: `columns` (nome + tipo), `schema` (bindings), `tuples`
 
 Operadores físicos: SeqScan, Filter, Project, Sort, Distinct, HashAggregate,
@@ -247,7 +255,8 @@ Módulo `shrimp_sql::relational` sobre `PagedDatabase`, keyspace reservado
 | --- | --- |
 | `PersistentCatalog` | schemas; implementa `query::Catalog` |
 | `create_table` / `HATCH TABLE` | DDL |
-| `RelationStore` | `insert_row` / `get_row` |
+| `drop_table` / `SINK TABLE` | DDL (remove schema + linhas) |
+| `RelationStore` | `insert_row` / `get_row` / `update_row` / `delete_row` |
 | `TableScan` / SeqScan | leitura por `scan_prefix` |
 
 Linhas e schemas precisam caber em `BTreeConfig::max_val_len`. O shell cria
@@ -320,9 +329,10 @@ Documentação técnica adicional:
 ## Limitações conhecidas
 
 - Sem WAL / transações / escrita multi-processo
-- Sem `delete` / `scan` estilo v1 em `PagedDatabase`
+- `PagedDatabase::delete` remove a chave na B+Tree (sem merge/rebalance de nós);
+  `scan_prefix` existe; não há `scan` full-table estilo v1 na facade KV
 - Compactação do log append-only v1 ainda não existe (o arquivo v1 cresce)
-- Sem `UPDATE` / `FISH OUT` / `DROP` / `ALTER` executáveis
+- Sem `RESHAPE TABLE` (ALTER)
 - Só NestedLoopJoin; self-join com o mesmo `TableId` é rejeitado
 - Só agregação `COUNT`; execução materializada
 - Sem rede / replicação

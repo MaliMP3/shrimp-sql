@@ -9,6 +9,7 @@ pub enum Statement {
     CreateTable(CreateTableStatement),
     Update(UpdateStatement),
     Delete(DeleteStatement),
+    DropTable(DropTableStatement),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,5 +103,11 @@ pub struct UpdateStatement {
 pub struct DeleteStatement {
     pub table: String,
     pub selection: Option<Expression>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DropTableStatement {
+    pub table: String,
     pub span: Span,
 }

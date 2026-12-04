@@ -154,6 +154,11 @@ impl PagedDatabase {
         tree(&g)?.insert(key, value)
     }
 
+    pub fn delete(&self, key: &[u8]) -> Result<bool> {
+        let g = self.lock()?;
+        tree(&g)?.delete(key)
+    }
+
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let g = self.lock()?;
         tree(&g)?.get(key)

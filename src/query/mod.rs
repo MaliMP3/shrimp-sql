@@ -8,9 +8,10 @@ pub mod run;
 pub mod semantic;
 
 pub use ast::{
-    BinaryOp, ColumnDefinition, ColumnReference, CreateTableStatement, DeleteStatement, Expression,
-    FunctionArg, Ident, InsertStatement, JoinClause, JoinType, Literal, OrderByClause, SelectItem,
-    SelectStatement, Statement, TableReference, UnaryOp, UpdateStatement,
+    BinaryOp, ColumnDefinition, ColumnReference, CreateTableStatement, DeleteStatement,
+    DropTableStatement, Expression, FunctionArg, Ident, InsertStatement, JoinClause, JoinType,
+    Literal, OrderByClause, SelectItem, SelectStatement, Statement, TableReference, UnaryOp,
+    UpdateStatement,
 };
 pub use execute::{
     AggregateBinding, ColumnBinding, ExecuteOutput, ExecutionContext, Tuple, TupleSchema, eval,

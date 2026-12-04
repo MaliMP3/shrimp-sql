@@ -1,8 +1,9 @@
 use crate::error::{Error, Result};
 use crate::query::ast::{
-    BinaryOp, ColumnDefinition, ColumnReference, CreateTableStatement, DeleteStatement, Expression,
-    FunctionArg, InsertStatement, JoinClause, JoinType, Literal, OrderByClause, SelectItem,
-    SelectStatement, Statement, TableReference, UnaryOp, UpdateStatement,
+    BinaryOp, ColumnDefinition, ColumnReference, CreateTableStatement, DeleteStatement,
+    DropTableStatement, Expression, FunctionArg, InsertStatement, JoinClause, JoinType, Literal,
+    OrderByClause, SelectItem, SelectStatement, Statement, TableReference, UnaryOp,
+    UpdateStatement,
 };
 use crate::query::lexer::token::{Span, Token, TokenKind};
 
@@ -21,8 +22,9 @@ impl<'a> Parser<'a> {
             TokenKind::BringMe => Statement::Select(Box::new(self.parse_select()?)),
             TokenKind::Add => Statement::Insert(self.parse_insert()?),
             TokenKind::Hatch => Statement::CreateTable(self.parse_create_table()?),
-            TokenKind::Update => Statement::Update(self.parse_update_stub()?),
-            TokenKind::Fish => Statement::Delete(self.parse_delete_stub()?),
+            TokenKind::Update => Statement::Update(self.parse_update()?),
+            TokenKind::Fish => Statement::Delete(self.parse_delete()?),
+            TokenKind::Sink => Statement::DropTable(self.parse_drop_table()?),
             _ => {
                 let span = self.current_span();
                 return Err(Error::parse(
@@ -651,22 +653,67 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_update_stub(&mut self) -> Result<UpdateStatement> {
+    fn parse_update(&mut self) -> Result<UpdateStatement> {
         let span = self.current_span();
-        Err(Error::parse(
-            "UPDATE is recognized but not parsed in this stage",
-            span.line,
-            span.column,
-        ))
+        self.expect_kind(TokenKind::Update, "expected UPDATE")?;
+        let table = self.expect_ident_name("expected table name after UPDATE")?;
+        self.expect_kind(TokenKind::Set, "expected SET after UPDATE table")?;
+        let mut assignments = Vec::new();
+        loop {
+            let column = self.expect_ident_name("expected column name in SET")?;
+            self.expect_kind(TokenKind::Eq, "expected '=' after column in SET")?;
+            let value = self.parse_expression()?;
+            assignments.push((column.text, value));
+            if !self.match_kind(TokenKind::Comma) {
+                break;
+            }
+        }
+        if assignments.is_empty() {
+            return Err(Error::parse(
+                "UPDATE SET requires at least one assignment",
+                span.line,
+                span.column,
+            ));
+        }
+        let selection = if self.match_kind(TokenKind::Where) {
+            Some(self.parse_expression()?)
+        } else {
+            None
+        };
+        Ok(UpdateStatement {
+            table: table.text,
+            assignments,
+            selection,
+            span,
+        })
     }
 
-    fn parse_delete_stub(&mut self) -> Result<DeleteStatement> {
+    fn parse_delete(&mut self) -> Result<DeleteStatement> {
         let span = self.current_span();
-        Err(Error::parse(
-            "FISH OUT is recognized but not parsed in this stage",
-            span.line,
-            span.column,
-        ))
+        self.expect_kind(TokenKind::Fish, "expected FISH")?;
+        self.expect_kind(TokenKind::Out, "expected OUT after FISH")?;
+        let table = self.expect_ident_name("expected table name after FISH OUT")?;
+        let selection = if self.match_kind(TokenKind::Where) {
+            Some(self.parse_expression()?)
+        } else {
+            None
+        };
+        Ok(DeleteStatement {
+            table: table.text,
+            selection,
+            span,
+        })
+    }
+
+    fn parse_drop_table(&mut self) -> Result<DropTableStatement> {
+        let span = self.current_span();
+        self.expect_kind(TokenKind::Sink, "expected SINK")?;
+        self.expect_kind(TokenKind::Table, "expected TABLE after SINK")?;
+        let table = self.expect_ident_name("expected table name after SINK TABLE")?;
+        Ok(DropTableStatement {
+            table: table.text,
+            span,
+        })
     }
 
     fn expect_non_negative_integer(&mut self, label: &str) -> Result<i64> {

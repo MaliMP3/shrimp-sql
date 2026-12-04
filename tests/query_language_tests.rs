@@ -244,3 +244,26 @@ fn parse_error_includes_line_and_column() {
         other => panic!("expected Parse, got {other}"),
     }
 }
+
+#[test]
+fn parse_update_fish_out_sink() {
+    match parse("UPDATE t SET a = 1, b = 'x' WHERE a > 0;").unwrap() {
+        Statement::Update(u) => {
+            assert_eq!(u.table, "t");
+            assert_eq!(u.assignments.len(), 2);
+            assert!(u.selection.is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+    match parse("FISH OUT t WHERE id = 1;").unwrap() {
+        Statement::Delete(d) => {
+            assert_eq!(d.table, "t");
+            assert!(d.selection.is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+    match parse("SINK TABLE t;").unwrap() {
+        Statement::DropTable(d) => assert_eq!(d.table, "t"),
+        other => panic!("{other:?}"),
+    }
+}

@@ -318,6 +318,47 @@ impl BTree {
         result
     }
 
+    pub fn delete(&self, key: &[u8]) -> Result<bool> {
+        self.check_key(key)?;
+        let mut g = self.state.lock().unwrap();
+        let catalog_snap = g.catalog.clone();
+
+        let result = (|| {
+            let path = self.find_path(&g, key)?;
+            let leaf_id = *path.last().expect("path includes root");
+            let mut leaf = read_node(&self.pool, leaf_id, &g.catalog.config)?;
+            let Node::Leaf {
+                ref mut entries,
+                right_sibling,
+            } = leaf
+            else {
+                return Err(Error::CorruptBTree {
+                    reason: format!("path leaf {leaf_id} is not a leaf"),
+                });
+            };
+
+            let i = lower_bound_leaf(entries, key);
+            if i >= entries.len() || !cmp_keys(&entries[i].key, key).is_eq() {
+                return Ok(false);
+            }
+            entries.remove(i);
+            let node = Node::Leaf {
+                entries: entries.clone(),
+                right_sibling,
+            };
+            write_node(&self.pool, leaf_id, &node, &g.catalog.config)?;
+            g.catalog.entry_count = g.catalog.entry_count.saturating_sub(1);
+            write_catalog(&self.pool, g.catalog_page, &g.catalog)?;
+            self.pool.flush_all()?;
+            Ok(true)
+        })();
+
+        if result.is_err() {
+            g.catalog = catalog_snap;
+        }
+        result
+    }
+
     pub fn flush(&self) -> Result<()> {
         let _g = self.state.lock().unwrap();
         self.pool.flush_all()
@@ -764,6 +805,21 @@ mod tests {
         assert_eq!(tree.get(b"c").unwrap(), Some(b"3".to_vec()));
         assert_eq!(tree.get(b"z").unwrap(), None);
         assert_eq!(tree.len(), 3);
+        tree.validate().unwrap();
+    }
+
+    #[test]
+    fn delete_leaf_entry() {
+        let tree = BTree::create(mem_pool(8), tiny_cfg()).unwrap();
+        tree.insert(b"a", b"1").unwrap();
+        tree.insert(b"b", b"2").unwrap();
+        tree.insert(b"c", b"3").unwrap();
+        assert!(tree.delete(b"b").unwrap());
+        assert!(!tree.delete(b"b").unwrap());
+        assert_eq!(tree.get(b"b").unwrap(), None);
+        assert_eq!(tree.get(b"a").unwrap(), Some(b"1".to_vec()));
+        assert_eq!(tree.get(b"c").unwrap(), Some(b"3".to_vec()));
+        assert_eq!(tree.len(), 2);
         tree.validate().unwrap();
     }
 

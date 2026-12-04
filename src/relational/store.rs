@@ -78,6 +78,28 @@ impl<'a> RelationStore<'a> {
     pub fn scan_table(&self, catalog: &PersistentCatalog, table_id: TableId) -> Result<Vec<Row>> {
         crate::relational::scan::TableScan::new(self.db).scan_table(catalog, table_id)
     }
+
+    pub fn update_row(
+        &self,
+        catalog: &PersistentCatalog,
+        table_id: TableId,
+        row_id: RowId,
+        values: Vec<Value>,
+    ) -> Result<()> {
+        let schema = catalog
+            .schema(table_id)
+            .ok_or_else(|| Error::relational(format!("unknown table id {}", table_id.0)))?;
+        let row = Row::new(table_id, row_id, values);
+        let blob = encode_row(schema, &row)?;
+        self.db
+            .put(&key_row(table_id.0, row_id.0), &blob)
+            .map_err(map_put_err)?;
+        Ok(())
+    }
+
+    pub fn delete_row(&self, table_id: TableId, row_id: RowId) -> Result<bool> {
+        self.db.delete(&key_row(table_id.0, row_id.0))
+    }
 }
 
 fn map_put_err(err: Error) -> Error {

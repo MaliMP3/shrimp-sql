@@ -29,12 +29,17 @@ pub fn analyze(statement: &Statement, catalog: &dyn Catalog) -> Result<AnalyzedS
             s.span.column,
         )),
         Statement::Update(s) => Err(Error::semantic(
-            "UPDATE is not analyzed in this stage",
+            "UPDATE is executed via run_sql / shell, not analyze()",
             s.span.line,
             s.span.column,
         )),
         Statement::Delete(s) => Err(Error::semantic(
-            "FISH OUT is not analyzed in this stage",
+            "FISH OUT is executed via run_sql / shell, not analyze()",
+            s.span.line,
+            s.span.column,
+        )),
+        Statement::DropTable(s) => Err(Error::semantic(
+            "SINK TABLE is executed via run_sql / shell, not analyze()",
             s.span.line,
             s.span.column,
         )),
@@ -276,7 +281,11 @@ fn default_output_name(raw: &Expression, analyzed: &AnalyzedExpr) -> String {
     }
 }
 
-fn analyze_expr(expr: &Expression, catalog: &dyn Catalog, scope: &Scope) -> Result<AnalyzedExpr> {
+pub(crate) fn analyze_expr(
+    expr: &Expression,
+    catalog: &dyn Catalog,
+    scope: &Scope,
+) -> Result<AnalyzedExpr> {
     match expr {
         Expression::Literal(lit) => {
             let span = Span {
@@ -476,7 +485,7 @@ fn numeric_result(a: DataType, b: DataType) -> DataType {
     }
 }
 
-fn expect_boolean_like(expr: &AnalyzedExpr, clause: &str) -> Result<()> {
+pub(crate) fn expect_boolean_like(expr: &AnalyzedExpr, clause: &str) -> Result<()> {
     if !expr.data_type().is_boolean_like() {
         return Err(sem(
             format!(

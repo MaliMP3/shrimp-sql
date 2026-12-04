@@ -1,0 +1,57 @@
+🇧🇷 [PT-BR]
+
+
+Ele não é mais tão feio. Ele é meio complicado. E ele funciona! 🦐
+
+Atualizei o ShrimpSQL com o Shrimp Shell: um REPL pra falar com o motor em tempo real (CONNECT, multilinha, TABLES, resultados em tabela). Por baixo, a API Rust embute o engine: PagedDatabase + PersistentCatalog, run_sql / run_bringme, e a pipeline tokenize → parse → analyze → plan → lower → execute.
+No vídeo, o ./iniciar abre um .db no Shell, cria oceano e aquario, popula com camarões, consulta com filtros/ordem/limite, junta as tabelas (NestedLoopJoin), agrega com COUNT, e também UPDATE / FISH OUT / SINK TABLE.
+
+Sintaxe própria ↔ SQL:
+  BRINGME ........ SELECT
+  FROM ........... FROM
+  GLUE WITH ...... JOIN
+  HATCH TABLE .... CREATE TABLE
+  ADD INTO ....... INSERT INTO
+  UPDATE / SET ... UPDATE / SET
+  FISH OUT ....... DELETE FROM
+  SINK TABLE ..... DROP TABLE
+  SORT BY ........ ORDER BY
+  UNIQUE ......... DISTINCT
+  CONNECT ........ abre / troca o .db na sessão
+
+Storage do 2.0 continua: páginas 4 KiB, BufferPool (Clock), B+Tree, compactação rewrite. Sem WAL ainda. Feito do zero em Rust.
+
+Repo: https://lnkd.in/gPWN9RBZ
+
+#SQL #Database #Rust #Backend #QueryEngine #SystemsProgramming #OpenSource #SoftwareEngineering
+
+
+------
+
+
+🇺🇸 [EN]
+
+
+It's not that ugly anymore. It's a bit complicated. And it works! 🦐
+
+ShrimpSQL update: meet Shrimp Shell, a REPL that talks to the engine live (CONNECT, multiline statements, TABLES, tabular output). Underneath, the Rust API embeds the engine: PagedDatabase + PersistentCatalog, run_sql / run_bringme, and the pipeline tokenize → parse → analyze → plan → lower → execute.
+In the video, ./iniciar opens a .db in the Shell, creates oceano and aquario, loads shrimp rows, queries with filters/order/limit, joins the tables (NestedLoopJoin), aggregates with COUNT, and also runs UPDATE / FISH OUT / SINK TABLE.
+
+Custom syntax ↔ SQL:
+  BRINGME ........ SELECT
+  FROM ........... FROM
+  GLUE WITH ...... JOIN
+  HATCH TABLE .... CREATE TABLE
+  ADD INTO ....... INSERT INTO
+  UPDATE / SET ... UPDATE / SET
+  FISH OUT ....... DELETE FROM
+  SINK TABLE ..... DROP TABLE
+  SORT BY ........ ORDER BY
+  UNIQUE ......... DISTINCT
+  CONNECT ........ open / switch the .db in the session
+
+Same 2.0 storage stack: 4 KiB pages, BufferPool (Clock), B+Tree, rewrite compaction. No WAL yet. Built from scratch in Rust.
+
+Repo: https://lnkd.in/gPWN9RBZ
+
+#SQL #Database #Rust #Backend #QueryEngine #SystemsProgramming #OpenSource #SoftwareEngineering

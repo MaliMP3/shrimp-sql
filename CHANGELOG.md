@@ -56,6 +56,9 @@ Sem WAL, sem SQL, sem Seahorse, sem migração automática v1 → paged.
   `CONNECT` / `HELP` / `CLEAR` / `EXIT`; `BRINGME` multilinha via `run_bringme`.
 - `HATCH TABLE` / `ADD INTO` (literais) em `run_sql` + shell; playbook
   `examples/shell_playbook.shrimp`.
+- `UPDATE` / `FISH OUT` / `SINK TABLE` em `run_sql` + shell: delete na B+Tree /
+  `PagedDatabase`, `RelationStore::update_row` / `delete_row`,
+  `PersistentCatalog::drop_table`.
 - Documentação: `docs/ARCHITECTURE.md`, `docs/QUERY_LANGUAGE_SPEC.md`,
   `docs/decisions/`.
 - Exemplos `database_usage` e `paged_database_usage`.
@@ -77,7 +80,7 @@ Sem WAL, sem SQL, sem Seahorse, sem migração automática v1 → paged.
 ### Limitations (unchanged intent)
 
 - Sem atomicidade multi-página / WAL (`compact` é rewrite+rename, não transação).
-- Sem `delete` / `scan` em `PagedDatabase`.
+- Delete na B+Tree remove a entrada da folha; sem merge/rebalance de nós.
 - Sem compactação do log append-only v1.
 - Sem escrita multi-processo no mesmo arquivo.
 

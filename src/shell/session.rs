@@ -37,13 +37,16 @@ Shell commands (not language keywords):
 Queries (ShrimpSQL language, end with ';'):
   HATCH TABLE ...   Create a relational table.
   ADD INTO ...      Insert rows (literal VALUES only).
+  UPDATE ... SET    Update rows (optional WHERE).
+  FISH OUT ...      Delete rows (optional WHERE).
+  SINK TABLE ...    Drop a table and its rows.
   BRINGME ...       SELECT-like query (joins via GLUE WITH, WHERE, …).
 
 Notes:
   - JOIN in the language is GLUE WITH (two words). CONNECT opens a file.
-  - UPDATE / FISH OUT / SINK TABLE are not supported yet.
   - A database must be open (CONNECT) before running statements.
   - `shrimp-cli paged put` writes opaque KV pairs. Those are NOT tables.
+  - RESHAPE TABLE is not supported yet.
 
 Examples:
   CONNECT ./data/demo.db
@@ -52,7 +55,10 @@ Examples:
     nome STRING NOT NULL
   );
   ADD INTO camaroes (id, nome) VALUES (1, 'Ana');
+  UPDATE camaroes SET nome = 'Ana Paula' WHERE id = 1;
   BRINGME * FROM camaroes LIMIT 10;
+  FISH OUT camaroes WHERE id = 1;
+  SINK TABLE camaroes;
 "
 }
 

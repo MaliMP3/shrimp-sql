@@ -9,8 +9,8 @@ use crate::query::semantic::{
 use crate::relational::ids::{ColumnId, TableId};
 use crate::relational::keys::{
     CATALOG_FORMAT_VERSION, CatalogKeyKind, KEYSPACE_PREFIX, decode_u32_le, encode_u32_le,
-    is_reserved_key, key_meta_next_table_id, key_meta_version, key_table_name, key_table_schema,
-    parse_catalog_key,
+    is_reserved_key, key_meta_next_row_id, key_meta_next_table_id, key_meta_version,
+    key_table_name, key_table_schema, parse_catalog_key,
 };
 use crate::relational::schema::{ColumnSchema, ColumnType, TableSchema};
 use crate::relational::schema_codec::{decode_table_schema, encode_table_schema};
@@ -247,6 +247,27 @@ impl PersistentCatalog {
 
     pub fn is_empty(&self) -> bool {
         self.schemas.is_empty()
+    }
+
+    pub fn drop_table(&mut self, db: &PagedDatabase, name: impl AsRef<str>) -> Result<TableId> {
+        let name_key = normalize_unquoted_ident(name.as_ref())?;
+        let table_id = *self
+            .by_name
+            .get(&name_key)
+            .ok_or_else(|| Error::relational(format!("unknown table '{name_key}'")))?;
+
+        let row_prefix = crate::relational::keys::key_rows_table_prefix(table_id);
+        for (key, _) in db.scan_prefix(&row_prefix)? {
+            let _ = db.delete(&key)?;
+        }
+        let _ = db.delete(&key_meta_next_row_id(table_id))?;
+        let _ = db.delete(&key_table_schema(table_id))?;
+        let _ = db.delete(&key_table_name(&name_key))?;
+
+        self.schemas.remove(&table_id);
+        self.tables.remove(&table_id);
+        self.by_name.remove(&name_key);
+        Ok(TableId(table_id))
     }
 }
 

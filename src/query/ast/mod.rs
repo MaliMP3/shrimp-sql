@@ -5,6 +5,7 @@ pub mod statement;
 pub use expression::{BinaryOp, ColumnReference, Expression, FunctionArg, Literal, UnaryOp};
 pub use ident::Ident;
 pub use statement::{
-    ColumnDefinition, CreateTableStatement, DeleteStatement, InsertStatement, JoinClause, JoinType,
-    OrderByClause, SelectItem, SelectStatement, Statement, TableReference, UpdateStatement,
+    ColumnDefinition, CreateTableStatement, DeleteStatement, DropTableStatement, InsertStatement,
+    JoinClause, JoinType, OrderByClause, SelectItem, SelectStatement, Statement, TableReference,
+    UpdateStatement,
 };
