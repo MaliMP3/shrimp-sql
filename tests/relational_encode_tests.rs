@@ -204,7 +204,7 @@ fn rejects_empty_blob_and_invalid_bool() {
         ),
     )
     .unwrap();
-    // After version+bitmap, first payload byte is boolean.
+    
     let bitmap_len = schema.columns.len().div_ceil(8);
     good[1 + bitmap_len] = 7;
     let err = decode_row(&schema, RowId(1), &good).unwrap_err();
@@ -287,7 +287,7 @@ fn decoded_null_bitmap_respected_for_nullable_only() {
         ],
     )
     .unwrap();
-    // version, bitmap with bit0 set (a NULL), then i64 for b
+    
     let mut blob = vec![ROW_ENCODING_VERSION, 0b0000_0001];
     blob.extend_from_slice(&7i64.to_le_bytes());
     let row = decode_row(&schema, RowId(5), &blob).unwrap();

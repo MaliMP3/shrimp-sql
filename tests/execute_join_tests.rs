@@ -1,4 +1,4 @@
-//! Etapa 5f: NestedLoopJoin (INNER / CROSS / LEFT / RIGHT).
+
 
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Literal};
@@ -141,7 +141,7 @@ FROM emps
 GLUE WITH depts
   ON emps.dept_id = depts.id;",
     );
-    // Ana-Eng, Bia-RH; Cia NULL and Dia 99 drop
+    
     assert_eq!(out.tuples.len(), 2);
     assert_eq!(
         out.tuples[0].values(),
@@ -210,7 +210,7 @@ FROM emps
 RIGHT GLUE WITH depts
   ON emps.dept_id = depts.id;",
     );
-    // Matches: Ana-Eng, Bia-RH; unmatched Legal
+    
     assert_eq!(out.tuples.len(), 3);
     let legal = out
         .tuples
@@ -234,11 +234,11 @@ FROM emps
 GLUE WITH depts
   ON emps.dept_id = depts.id AND depts.id > 10;",
     );
-    // Only Bia-RH (dept 20); Ana dept 10 fails AND
+    
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(out.tuples[0].values()[0], Value::String("Bia".into()));
 
-    // NULL = id → unknown → no match for Cia
+    
     let out = run_sql(
         &db,
         "BRINGME emps.nome FROM emps GLUE WITH depts ON emps.dept_id = depts.id;",
@@ -270,7 +270,7 @@ fn empty_tables() {
                 vec![ColumnDef::new("id", ColumnType::Integer, false)],
             )
             .unwrap();
-        // insert one row only in b
+        
         let store = RelationStore::new(&db);
         store
             .insert_row(&cat, bid, vec![Value::Integer(1)])
@@ -287,7 +287,7 @@ fn empty_tables() {
         &db,
         "BRINGME a.id, b.id FROM a LEFT GLUE WITH b ON a.id = b.id;",
     );
-    assert!(out.tuples.is_empty()); // empty left
+    assert!(out.tuples.is_empty()); 
 
     let out = run_sql(
         &db,
@@ -356,7 +356,7 @@ fn same_column_name_different_tables() {
 FROM emps
 GLUE WITH depts ON emps.dept_id = depts.id;",
     );
-    // Both columns named "nome" but different TableId bindings
+    
     assert_eq!(out.schema.bindings().len(), 2);
     assert_ne!(
         out.schema.bindings()[0].table_id,
@@ -384,7 +384,7 @@ fn incompatible_on_expression_errors() {
     )
     .unwrap();
     let physical = lower(&logical).unwrap();
-    // Replace ON with string + int
+    
     let bad = match physical {
         PhysicalPlan::Project { input, .. } => match *input {
             PhysicalPlan::NestedLoopJoin {
@@ -457,7 +457,7 @@ fn self_join_duplicate_bindings_error() {
     let db = open_relational(&path);
     let cat = load_catalog(&db).unwrap();
 
-    // Force NestedLoopJoin of emps with itself (same TableId bindings).
+    
     let scan = PhysicalPlan::SeqScan {
         table_id: TableId(0),
         table_name: "emps".into(),

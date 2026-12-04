@@ -1,4 +1,4 @@
-//! Etapa 6a: interactive shell (non-TTY, scripted I/O).
+
 
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -156,7 +156,7 @@ fn invalid_query() {
 fn unknown_table_hints_kv_vs_catalog() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("kv_only.db");
-    // KV file with no relational tables (like README ocean.db from paged put).
+    
     {
         let db = PagedDatabase::create_with_config(&path, default_shell_db_config()).unwrap();
         db.put(b"camaroes:sete-barbas", b"camarao").unwrap();
@@ -221,8 +221,12 @@ fn result_formatting() {
 fn invalid_path() {
     let mut shell = Shell::new();
     let mut out = Vec::new();
-    // Parent directory does not exist.
-    let path = PathBuf::from("/this/path/definitely/does/not/exist/shell6a.db");
+    
+    
+    let dir = tempdir().unwrap();
+    let blocker = dir.path().join("not_a_directory");
+    std::fs::write(&blocker, b"x").unwrap();
+    let path = blocker.join("shell6a.db");
     shell.connect(&path, &mut out).unwrap();
     assert!(!shell.has_database());
     let text = String::from_utf8(out).unwrap();
@@ -294,7 +298,7 @@ fn parse_shell_args_path_and_reject_extra() {
 fn connect_not_confused_with_glue_with() {
     let mut shell = Shell::new();
     let text = feed(&mut shell, &["GLUE WITH t ON a = b;"]);
-    // Treated as SQL, not as open-db.
+    
     assert!(text.contains("no database open"));
 }
 

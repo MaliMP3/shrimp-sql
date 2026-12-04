@@ -1,8 +1,4 @@
-//! Etapa 4f: PersistentCatalog + analyze/plan over a real on-disk PagedDatabase.
-//!
-//! These tests create schemas, reopen the file, reload the catalog, then run
-//! semantic analysis and logical planning. They do not execute queries or read
-//! row payloads during analyze/plan.
+
 
 use shrimp_sql::query::semantic::{AnalyzedExpr, AnalyzedStatement, Catalog, DataType};
 use shrimp_sql::query::{LogicalPlan, analyze, demo_catalog, parse, plan};
@@ -62,8 +58,8 @@ fn seed_demo_tables(path: &std::path::Path) {
     )
     .unwrap();
 
-    // Row data must not be required by analyze/plan; insert one anyway to prove
-    // the pipeline ignores RelationStore payloads.
+    
+    
     let camaroes = TableId(cat.resolve_table("camaroes").unwrap().0);
     let store = RelationStore::new(&db);
     store
@@ -230,7 +226,7 @@ fn persisted_column_types_flow_into_plan_schema() {
     assert_eq!(logical.schema()[1].data_type, DataType::String);
     assert_eq!(logical.schema()[2].data_type, DataType::Float);
 
-    // Nullability is carried in analyzed column refs (LogicalField is name+type).
+    
     let analyzed = analyze(&parse("BRINGME id, tamanho FROM camaroes;").unwrap(), &cat).unwrap();
     match analyzed {
         AnalyzedStatement::Select(sel) => {

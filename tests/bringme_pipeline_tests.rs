@@ -1,4 +1,4 @@
-//! Etapa 5g: `run_bringme` end-to-end integration.
+
 
 use shrimp_sql::Error;
 use shrimp_sql::query::run_bringme;
@@ -152,7 +152,7 @@ fn unique_distinct() {
     seed_demo(&path);
     let db = open_relational(&path);
     let out = bringme(&db, "BRINGME UNIQUE dept_id FROM emps;");
-    // 10, 20, NULL (order of first occurrence)
+    
     assert_eq!(out.tuples.len(), 3);
 }
 
@@ -173,7 +173,7 @@ SORT BY dept_id;",
     assert_eq!(out.columns.len(), 2);
     assert_eq!(out.columns[0].name, "dept_id");
     assert_eq!(out.columns[1].name, "n");
-    // dept 10 has Ana + Dia
+    
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(
         out.tuples[0].values(),
@@ -194,7 +194,7 @@ fn inner_cross_left_right_joins() {
 FROM emps
 GLUE WITH depts ON emps.dept_id = depts.id;",
     );
-    assert_eq!(inner.tuples.len(), 3); // Ana, Bia, Dia
+    assert_eq!(inner.tuples.len(), 3); 
 
     let cross = bringme(
         &db,
@@ -261,7 +261,7 @@ fn works_after_close_and_reopen() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("reopen.db");
     seed_demo(&path);
-    // seed_demo already closed; reopen twice more
+    
     {
         let db = open_relational(&path);
         let cat = load_catalog(&db).unwrap();
@@ -296,21 +296,21 @@ fn error_lex_parse_semantic_plan_execute() {
     let err = run_bringme("BRINGME no_col FROM emps;", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Semantic { .. }), "{err}");
 
-    // run_bringme rejects non-BRINGME (use run_sql for ADD INTO / HATCH TABLE)
+    
     let err = run_bringme("ADD INTO emps (id) VALUES (9);", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Execute { .. }), "{err}");
 
-    // Runtime execute: division by zero
+    
     let err = run_bringme("BRINGME id / 0 FROM emps;", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Execute { .. }), "{err}");
 
-    // Plan errors: valid analyze + inconsistent limit surviving to lower is
-    // unreachable via the parser (LIMIT is non-negative). Cover `Error::Plan`
-    // via the same public stages `run_bringme` uses.
+    
+    
+    
     use shrimp_sql::query::{analyze, lower, parse, plan};
     let analyzed = analyze(&parse("BRINGME id FROM emps;").unwrap(), &cat).unwrap();
     let mut logical = plan(&analyzed, &cat).unwrap();
-    // Force a negative Limit node the parser would never emit.
+    
     logical = shrimp_sql::query::LogicalPlan::Limit {
         input: Box::new(logical),
         count: -1,

@@ -1,4 +1,4 @@
-//! Etapa 5b: LogicalPlan → PhysicalPlan lowering (no execution).
+
 
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Ident, JoinType, Literal};

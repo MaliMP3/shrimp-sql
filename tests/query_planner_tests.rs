@@ -163,7 +163,7 @@ fn group_by_having_count() {
         "{}",
         p.shape()
     );
-    // HAVING is Filter above Aggregate
+    
     match p {
         LogicalPlan::Sort { input, .. } => match *input {
             LogicalPlan::Project { input, .. } => match *input {
@@ -255,7 +255,7 @@ fn left_right_cross_joins() {
 fn each_operator_preserves_or_defines_schema() {
     let p =
         plan_sql("BRINGME nome FROM camaroes WHERE tamanho > 1 SORT BY tamanho OFFSET 1 LIMIT 2;");
-    // Walk and ensure every node has non-empty schema where expected
+    
     fn check(plan: &LogicalPlan) {
         assert!(
             !plan.schema().is_empty() || matches!(plan, LogicalPlan::Aggregate { .. }),
@@ -302,8 +302,8 @@ fn each_operator_preserves_or_defines_schema() {
 
 #[test]
 fn rejects_unanalyzed_dml_path_via_empty_select_enum_only() {
-    // Planner only accepts AnalyzedStatement::Select. Building a fake path is
-    // unnecessary; ensure plan() on a valid select works and Error::Plan exists.
+    
+    
     let catalog = demo_catalog();
     let analyzed = analyze(&parse("BRINGME id FROM habitats;").unwrap(), &catalog).unwrap();
     assert!(matches!(analyzed, AnalyzedStatement::Select(_)));

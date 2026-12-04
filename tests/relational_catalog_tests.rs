@@ -12,7 +12,7 @@ fn relational_db(path: &std::path::Path) -> PagedDatabase {
         PagedDatabaseConfig {
             durability: Durability::Buffered,
             pool_frames: 16,
-            // Slot size must leave leaf capacity >= 2 within a 4 KiB page.
+            
             btree: BTreeConfig {
                 max_key_len: 64,
                 max_val_len: 512,
@@ -48,7 +48,7 @@ fn create_and_load_tables() {
     assert_eq!(schema.columns[1].name, "nome");
 
     assert_eq!(cat.resolve_table("camaroes").map(|t| t.0), Some(0));
-    assert!(cat.resolve_table("Camaroes").is_none()); // lookup uses resolution key as-is
+    assert!(cat.resolve_table("Camaroes").is_none()); 
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn persists_ids_across_reopen() {
         PagedDatabaseConfig {
             durability: Durability::Buffered,
             pool_frames: 16,
-            btree: BTreeConfig::default_slot(), // btree config ignored on open
+            btree: BTreeConfig::default_slot(), 
         },
     )
     .unwrap();
@@ -150,7 +150,7 @@ fn coexist_with_ordinary_kv_entries() {
     assert_eq!(users.len(), 1);
 
     let rel = db.scan_prefix(KEYSPACE_PREFIX).unwrap();
-    assert!(rel.len() >= 3); // version, next_id, schema, name
+    assert!(rel.len() >= 3); 
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn corrupt_schema_blob_rejected_on_load() {
     let mut cat = load_catalog(&db).unwrap();
     cat.create_table(&db, "t", camaroes_cols()).unwrap();
 
-    // Overwrite schema blob with truncated bytes.
+    
     let tid = 0u32;
     let key = shrimp_sql::relational::key_table_schema(tid);
     db.put(&key, &[1, 2, 3]).unwrap();

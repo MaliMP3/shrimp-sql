@@ -1,4 +1,4 @@
-//! HATCH TABLE + ADD INTO via `run_sql` (shell playbook path).
+
 
 use shrimp_sql::PagedDatabase;
 use shrimp_sql::query::{RunOutput, run_sql};

@@ -78,7 +78,7 @@ fn single_and_multiple_rows_ordered_by_row_id() {
     assert_eq!(rows[0].values[0], Value::String("c".into()));
     assert_eq!(rows[2].values[0], Value::String("b".into()));
 
-    // RelationStore::scan_table delegates
+    
     let via_store = store.scan_table(&cat, a).unwrap();
     assert_eq!(via_store, rows);
 }
@@ -156,7 +156,7 @@ fn malformed_key_under_table_prefix() {
     let (cat, a, _) = setup(&db);
 
     let mut bad = key_rows_table_prefix(a.0);
-    bad.extend_from_slice(&[0x00, 0x01]); // not a full 8-byte row id
+    bad.extend_from_slice(&[0x00, 0x01]); 
     db.put(&bad, b"x").unwrap();
 
     let err = TableScan::new(&db).scan_table(&cat, a).unwrap_err();
