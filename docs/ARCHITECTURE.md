@@ -1,44 +1,49 @@
-# ShrimpSQL Architecture
+# Arquitetura do ShrimpSQL
 
-ShrimpSQL is a single-process key-value storage engine written in Rust. It does
-not implement SQL, Seahorse, networking, or ACID transactions.
+Motor de armazenamento single-process em Rust: key-value (v1 append-only + v2
+páginas + B+Tree), keyspace relacional em cima de `PagedDatabase`, pipeline de
+query e shell. Sem Seahorse, sem rede, sem escrita multi-processo. Sem WAL.
 
-Two **independent** on-disk formats and public façades coexist in crate `2.0.0`:
+Dois formatos on-disk independentes (crate `2.0.0`):
 
-| Façade | Magic | Layout | Index |
+| Facade | Magic | Layout | Índice |
 | --- | --- | --- | --- |
-| [`Database`](../src/engine/database.rs) | `SHRIMPSQ` | append-only log | in-memory `HashMap` |
-| [`PagedDatabase`](../src/engine/paged.rs) | `SHRPAGE\0` | fixed 4 KiB pages | persistent B+Tree |
+| [`Database`](../src/engine/database.rs) | `SHRIMPSQ` | log append-only | `HashMap` em memória |
+| [`PagedDatabase`](../src/engine/paged.rs) | `SHRPAGE\0` | páginas fixas 4 KiB | B+Tree persistente |
 
-There is no automatic migration between them. Opening a v1 file with
-`PagedDatabase` fails without writing any bytes.
+Não há migração automática. Abrir um arquivo v1 com `PagedDatabase` falha sem
+escrever bytes.
 
-## Module map
+## Mapa de módulos
 
 ```
 src/
-├── lib.rs              Public crate surface (re-exports)
-├── main.rs             shrimp-cli (v1 only)
-├── config/             Durability (+ DatabaseConfig)
-├── error/              Typed thiserror errors
-├── engine/
-│   ├── database.rs     v1 Database API
-│   └── paged.rs        PagedDatabase API (Stage J)
-├── index/              HashMap key → RecordPosition (v1)
-└── storage/
-    ├── backend.rs      OsBackend + MemBackend (tests)
-    ├── file.rs         DatabaseFile (v1 append path)
-    ├── record.rs       OpType, Record, RecordPosition
-    ├── codec.rs        v1 header + record encode/decode
-    ├── recovery.rs     v1 open-time scan / tail truncate
-    └── page/           Phase 2 substrate (see below)
-        ├── format, header, id, types, superblock
-        ├── io, manager, buffer
-        ├── btree/, compact
-        └── hardening (tests)
+├── lib.rs              Superfície pública do crate
+├── main.rs             shrimp-cli (v1, paged, shell, gravar)
+├── config/ error/
+├── engine/             Database + PagedDatabase
+├── index/              HashMap chave → offset (só v1)
+├── query/              tokenize → parse → analyze → plan → lower → execute → run_sql
+├── relational/         PersistentCatalog, RelationStore, TableScan
+├── shell/              REPL interativo (só APIs públicas)
+└── storage/            v1 file/recovery + page (B+Tree, BufferPool, compact)
 ```
 
-## v1 data flow (`Database`)
+Caminho de query: `tokenize` → `parse` → `analyze` → `plan` → `lower` → `execute`.
+
+- `run_bringme`: só `BRINGME`
+- `run_sql`: também `HATCH TABLE` e `ADD INTO` (literais)
+
+Catálogos: `MemoryCatalog` ou `PersistentCatalog` (keyspace `\0SHRREL\x01`).
+
+Operadores físicos (materializados): SeqScan, Filter, Project, Sort, Distinct,
+HashAggregate, NestedLoopJoin, Offset, Limit. JOIN `ON` só casa com `TRUE`.
+
+O `shell` abre/cria `PagedDatabase`, carrega o catálogo, roda statements via
+`run_sql` e imprime tabelas. Meta `CONNECT` abre/troca arquivo; `GLUE WITH`
+é JOIN na linguagem. CLI `gravar` / `./iniciar` dispara a demo tipada.
+
+## Fluxo v1 (`Database`)
 
 ```
 Caller
@@ -46,53 +51,52 @@ Caller
   ▼
 Database (Mutex<Inner>)
   │
-  ├─► MemoryIndex          (live keys only)
+  ├─► MemoryIndex          (só chaves vivas)
   │
   └─► DatabaseFile
         │
         ▼
-      append-only *.db file
+      arquivo *.db append-only
       [HEADER][RECORD]…[RECORD]
 ```
 
-### Write path (`set` / `delete`)
+### Escrita (`set` / `delete`)
 
-- Validate key/value sizes against `DatabaseConfig`.
-- Encode a binary record (`Put` or `Delete`).
-- Remember the current file length.
-- Append the record.
-- If `Durability::Synchronous`, call `sync_data`.
-- Only after those steps succeed, update the in-memory index.
-- On append or sync failure, roll back:
-  - always `truncate` to the previous length;
-  - under `Synchronous`, also `sync_data` the truncated image before treating
-    rollback as successful;
-  - under `Buffered`, truncate success is enough for the in-process view.
-- If truncate or a required rollback sync fails, mark the handle **faulted**
-  and refuse further ops.
+- Valida tamanhos contra `DatabaseConfig`.
+- Codifica um record binário (`Put` ou `Delete`).
+- Guarda o length atual do arquivo.
+- Faz append do record.
+- Se `Durability::Synchronous`, chama `sync_data`.
+- Só depois disso atualiza o índice em memória.
+- Em falha de append/sync, faz rollback:
+  - sempre `truncate` para o length anterior;
+  - em `Synchronous`, também `sync_data` da imagem truncada;
+  - em `Buffered`, truncate bem-sucedido basta para a visão in-process.
+- Se truncate (ou sync obrigatório no rollback) falhar, o handle vai para
+  **Faulted** e recusa novas ops.
 
-### Read path (`get` / `scan`)
+### Leitura (`get` / `scan`)
 
-- Resolve the key in `MemoryIndex`.
-- Seek to the stored offset and decode the record (checksum verified again).
+- Resolve a chave no `MemoryIndex`.
+- Seek no offset guardado e decodifica o record (checksum de novo).
 
-### Open path
+### Open
 
-- Validate `DatabaseConfig`.
-- `open_or_create` uses `create_new`, falling back on `AlreadyExists`.
-- Validate magic, version, header length, flags, and reserved bytes.
-- Sequentially decode records with checked size math.
-- Truncate an incomplete trailing record if present, then sync.
-- Rebuild the HashMap index (last write wins; tombstones remove keys).
+- Valida `DatabaseConfig`.
+- `open_or_create` usa `create_new`, com fallback em `AlreadyExists`.
+- Valida magic, versão, header length, flags e bytes reservados.
+- Decodifica records em sequência com size math checked.
+- Truncate de record incompleto no final, se existir, depois sync.
+- Reconstrói o HashMap (última escrita vence; tombstones removem chaves).
 
-### Close path
+### Close
 
-- `close` calls `sync_all`.
-- Success marks the handle closed; later ops return `Closed`.
-- Sync failure leaves the handle open so the caller can retry.
-- A faulted handle cannot be closed successfully; reopen after recovery.
+- `close` chama `sync_all`.
+- Sucesso marca o handle fechado; ops depois retornam `Closed`.
+- Falha de sync deixa o handle aberto para retry.
+- Handle Faulted não fecha com sucesso; reabra após recovery.
 
-## v2 data flow (`PagedDatabase`)
+## Fluxo v2 (`PagedDatabase`)
 
 ```
 Caller
@@ -103,50 +107,50 @@ PagedDatabase (Mutex<Inner>)
   └─► BTree
         ├─► BufferPool (Clock)
         └─► PageManager
-              └─► OsPagedFile (random-access pages)
+              └─► OsPagedFile (páginas random-access)
 ```
 
-- `put` / `get` / `exists` / `len` go through the B+Tree.
-- `flush` / `close` flush dirty frames and sync the file.
-- `validate` runs structural checks (tree + free-list overlap).
-- Compaction (`compact_btree_*`) exists under `storage::page` but is **not**
-  part of the `PagedDatabase` public façade in 2.0.0.
-- `Synchronous` syncs after confirmed page mutations; it does **not** make a
-  multi-page split atomic. There is no WAL.
+- `put` / `get` / `exists` / `len` passam pela B+Tree.
+- `flush` / `close` flusham frames dirty e syncam o arquivo.
+- `validate` checa estrutura (árvore + overlap com free-list).
+- `compact()` na facade reusa `compact_btree_to` (temp + drop handle +
+  `rename` + reopen). Helpers low-level ficam em `storage::page`.
+- Compactação é rewrite para arquivo novo (não in-place). Conjunto vivo =
+  RawData alcançável pela B+Tree; órfãos e free-list ficam de fora.
+- `Synchronous` synca após mutações de página confirmadas; **não** torna
+  split multi-página atômico. Não há WAL.
 
-Details: [`PAGED_DATABASE.md`](PAGED_DATABASE.md), [`BTREE.md`](BTREE.md),
-[`COMPACTION.md`](COMPACTION.md).
+## Concorrência
 
-## Concurrency model
+As duas facades serializam com `std::sync::Mutex` (mais o lock interno da
+B+Tree). Threads concorrentes no mesmo processo ok.
 
-Both façades serialize work with `std::sync::Mutex` (plus the B+Tree's own
-lock). Concurrent threads in one process are supported.
+Não suportado: vários processos OS escrevendo o mesmo arquivo.
 
-Unsupported: multiple OS processes writing the same file.
+## Durabilidade (limites honestos)
 
-## Durability (honest limits)
-
-| Policy | Behavior |
+| Política | Comportamento |
 | --- | --- |
-| `Buffered` | OS page cache; call `flush` for a coarser sync point |
-| `Synchronous` | `sync_data` after each confirmed mutation path |
+| `Buffered` | page cache do OS; chame `flush` para sync mais grosso |
+| `Synchronous` | `sync_data` após cada caminho de mutação confirmado |
 
-Neither policy is absolute protection against lying firmware or media failure.
-Paged splits remain non-atomic across pages without a WAL.
+Nenhuma política protege de firmware mentiroso ou falha de mídia. Splits
+paged continuam não-atômicos entre páginas sem WAL.
 
-## Intentionally deferred
+## Adiado de propósito
 
-| Concern | Phase |
+| Assunto | Fase |
 | --- | --- |
-| Delete / scan on `PagedDatabase`; public compact | 2 (remaining) |
-| Compaction / GC of append-only v1 log | 2 (remaining) |
-| Auto-migrate v1 → paged | not planned |
-| WAL + transactions | 3 |
-| Network server / Seahorse | 4 |
+| `delete` em `PagedDatabase` | 2 (restante) |
+| Compactação / GC do log append-only v1 | 2 (restante) |
+| `UPDATE` / `FISH OUT` / `SINK` / `RESHAPE` | 2 (restante) |
+| Auto-migração v1 → paged | não planejado |
+| WAL + transações | 3 |
+| Servidor de rede / Seahorse | 4 |
 
-## Error philosophy
+## Filosofia de erro
 
-Recoverable incomplete tails (v1) are truncated. Mid-file corruption, bad magic,
-bad checksums, unsupported versions, and failed rollbacks return typed errors.
-Rollback failures put the live v1 handle into `Faulted` instead of pretending
-the index and file still match.
+Tails incompletos recuperáveis (v1) são truncados. Corrupção no meio do
+arquivo, magic ruim, checksum ruim, versão não suportada e rollback falho
+retornam erros tipados. Falha de rollback coloca o handle v1 vivo em
+`Faulted` em vez de fingir que índice e arquivo ainda batem.

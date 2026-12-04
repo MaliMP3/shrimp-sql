@@ -1,305 +1,335 @@
 # ShrimpSQL
 
-Um database engine escrito do zero em Rust.
+Motor de banco de dados escrito do zero em Rust (edition 2024, `rust-version 1.85`).
 
-Não é um wrapper em cima do SQLite. Não é um cliente de Postgres. É o nosso próprio motor de armazenamento: ficheiro binário no disco, índice, recuperação depois que o processo morre.
+Não é wrapper de SQLite, Postgres ou RocksDB. Há dois formatos on-disk
+incompatíveis, um shell de consultas com sintaxe própria, e uma API Rust
+embutível. `unsafe` é proibido.
 
-Este repositório é o core do engine (armazenamento + índice + CLI). Uma UI de administração será desenvolvida em breve.
-
-**Release atual:** `2.0.0` (Phase 1 estável + Phase 2 até Stage J). Ver [`CHANGELOG.md`](CHANGELOG.md) e [`docs/RELEASE_v2.0.0.md`](docs/RELEASE_v2.0.0.md).
+**Versão:** `2.0.0` · [`CHANGELOG.md`](CHANGELOG.md) · [`LICENSE`](LICENSE) (MIT)
 
 ---
 
-## Como rodar (Windows, macOS, Linux)
+## Formatos e APIs
 
-Funciona igual nos três: terminal + Rust + este repositório. Não precisa de Docker, Postgres nem SQLite.
+| API | Formato | Modelo | CLI |
+| --- | --- | --- | --- |
+| `Database` | `SHRIMPSQ` (v1) | log append-only + índice `HashMap` | comandos sem prefixo |
+| `PagedDatabase` | `SHRPAGE` (v2) | páginas 4 KiB + BufferPool + B+Tree | `paged …` e `shell` / `gravar` |
 
-### 1. Instalar o Rust
+Não há migração automática entre v1 e v2. Abrir um arquivo no API errado falha
+sem alterar bytes.
 
-Abra um terminal:
+---
 
-- **Windows:** PowerShell ou Terminal (Winget/cmd também serve)
-- **macOS:** Terminal (App Store / Spotlight)
-- **Linux:** o terminal da sua distro
-
-Instale com [rustup](https://rustup.rs/):
-
-```bash
-# Windows (PowerShell)
-irm https://win.rustup.rs | iex
-
-# macOS / Linux
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-Feche e abra o terminal de novo, depois confira:
-
-```bash
-rustc --version
-cargo --version
-```
-
-Precisa de Rust recente (edition 2024; mínimo `1.85`). Se já tiver Rust antigo: `rustup update`.
-
-No Windows, se o build reclamar de linker, instale as "Build Tools for Visual Studio" com o workload de C++.
-
-### 2. Clonar e entrar na pasta
+## Build
 
 ```bash
 git clone https://github.com/MaliMP3/shrimp-sql.git
 cd shrimp-sql
-```
-
-### 3. Compilar e testar
-
-```bash
 cargo build
 cargo test
+cargo build --release   # opcional
 ```
 
-Build otimizado (opcional):
+Requisitos: [rustup](https://rustup.rs/), Rust ≥ 1.85. No Windows, Build Tools
+com workload C++ se o linker faltar.
+
+Verificação local alinhada à CI:
 
 ```bash
-cargo build --release
-```
-
-### 4. Usar a CLI (`shrimp-cli`)
-
-É um key-value (chave → valor), não SQL com tabelas. A CLI fala UTF-8.
-
-Tela de boas-vindas (mascote em pixel art no terminal):
-
-```bash
-cargo run --bin shrimp-cli -- welcome
-```
-
-Crie a pasta de dados e o ficheiro:
-
-```bash
-mkdir data
-cargo run --bin shrimp-cli -- init ./data/shrimp.db
-```
-
-Inserir camarões (chave no “espaço” `camaroes:`):
-
-```bash
-cargo run --bin shrimp-cli -- set ./data/shrimp.db camaroes:sete-barbas "camarão sete-barbas"
-cargo run --bin shrimp-cli -- set ./data/shrimp.db camaroes:pistola "camarão pistola"
-cargo run --bin shrimp-cli -- set ./data/shrimp.db camaroes:carabineiro "camarão carabineiro"
-```
-
-Ler um camarão:
-
-```bash
-cargo run --bin shrimp-cli -- get ./data/shrimp.db camaroes:sete-barbas
-```
-
-Listar todos:
-
-```bash
-cargo run --bin shrimp-cli -- scan ./data/shrimp.db
-```
-
-Editar (mesmo `set` na mesma chave):
-
-```bash
-cargo run --bin shrimp-cli -- set ./data/shrimp.db camaroes:pistola "camarão pistola (fresco)"
-cargo run --bin shrimp-cli -- get ./data/shrimp.db camaroes:pistola
-```
-
-Ver se existe / apagar:
-
-```bash
-cargo run --bin shrimp-cli -- exists ./data/shrimp.db camaroes:carabineiro
-cargo run --bin shrimp-cli -- delete ./data/shrimp.db camaroes:carabineiro
-cargo run --bin shrimp-cli -- scan ./data/shrimp.db
-```
-
-Ajuda:
-
-```bash
-cargo run --bin shrimp-cli -- help
-```
-
-Se já compilou em release, o binário fica em `target/release/shrimp-cli` (no Windows: `target\release\shrimp-cli.exe`). Exemplo:
-
-```bash
-./target/release/shrimp-cli scan ./data/shrimp.db
-```
-
-### 5. Exemplos em Rust (opcional)
-
-```bash
-cargo run --example basic_usage
-cargo run --example database_usage
-cargo run --example paged_database_usage
-```
-
----
-
-## O que existe hoje
-
-Duas APIs públicas, com formatos **incompatíveis** e **sem migração automática**:
-
-| API | Formato | Modelo |
-| --- | --- | --- |
-| `Database` | `SHRIMPSQ` (v1) | log append-only + `HashMap` em memória |
-| `PagedDatabase` | `SHRPAGE` (paged) | páginas 4 KiB + BufferPool + B+Tree |
-
-### Database (v1)
-
-Você abre um ficheiro `.db`, grava bytes, fecha o processo, abre de novo e os dados continuam lá. Updates não reescrevem o registro antigo: um novo registro vai para o fim do arquivo e o índice aponta para a versão mais recente. Delete grava um tombstone.
-
-O formato é binário (little-endian), com header versionado e CRC-32 em cada record. JSON não entra no caminho quente.
-
-```
-shrimp.db
-┌────────────────────┐
-│ header (32 bytes)  │  magic SHRIMPSQ + versão
-├────────────────────┤
-│ record             │  put / delete
-├────────────────────┤
-│ …                  │
-└────────────────────┘
-```
-
-No open, o engine valida o header, percorre os records, confere tamanho (aritmética checked) e checksum, reconstrói o `HashMap`, e se a cauda estiver incompleta trunca só essa cauda e sincroniza. Corrupção no meio do ficheiro falha de forma explícita.
-
-Na escrita, o índice só muda depois do append (e do `sync_data`, se a política for `Synchronous`). Se a gravação falhar, o arquivo faz `truncate` para o tamanho anterior. Em `Synchronous`, esse truncate também é seguido de `sync_data`. Se o truncate ou o sync obrigatório do rollback falhar, o handle entra em `Faulted`.
-
-### PagedDatabase (Phase 2)
-
-`put` / `get` sobre B+Tree persistente. Abrir um `.db` v1 com `PagedDatabase` falha sem migrar nem alterar bytes. Sem WAL/transações: splits multi-página **não** são atómicos. Compactação existe em `storage::page` mas **não** na API pública de `PagedDatabase` nesta release. Detalhes: [`docs/PAGED_DATABASE.md`](docs/PAGED_DATABASE.md), [`docs/BTREE.md`](docs/BTREE.md), [`docs/COMPACTION.md`](docs/COMPACTION.md).
-
-Ainda não é ACID completo, não tem SQL, não tem WAL estruturado e não tem escrita multi-processo.
-
----
-
-## Como o código se organiza
-
-```
-src/
-  engine/     Database (v1) + PagedDatabase (paged)
-  storage/    backend v1, recovery, page (PageManager, BufferPool, B+Tree, compact)
-  index/      HashMap chave → posição no disco (só v1)
-  config/     durabilidade, limites e validate()
-  error/      erros tipados com thiserror
-```
-
-Crash: B+Tree e compactação **não** são atômicas no meio da operação (sem WAL). A compactação deixa o ficheiro fonte intacto até ao `rename`. Falhas in-process em splits tentam não tornar chaves antigas inalcançáveis.
-
-Detalhes gerais em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/STORAGE_FORMAT.md`](docs/STORAGE_FORMAT.md) e [`docs/API.md`](docs/API.md).
-
----
-
-## Build e teste
-
-Precisa de Rust stable com suporte a edition 2024 (`rust-version = "1.85"` no `Cargo.toml`).
-
-```bash
-cargo build --release
-cargo test
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo test --all-targets
 cargo doc --no-deps
-cargo bench --bench paged_storage -- --noplot   # Criterion (Stage I)
-cargo run --release --example bench_oneshot     # medições oneshot auxiliares
-cargo run --example database_usage
-cargo run --example paged_database_usage
 ```
-
-Números e metodologia: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
-
-CI executa fmt, clippy, test, doc e release build em Ubuntu, Windows e macOS (`.github/workflows/ci.yml`). Notas de plataforma: [`docs/PLATFORM.md`](docs/PLATFORM.md).
-
-O binário de diagnóstico se chama `shrimp-cli` (API v1).
 
 ---
 
-## API
+## CLI (`shrimp-cli`)
 
-Tudo trabalha com bytes. Sem amarrar o motor a string ou JSON.
+```bash
+cargo run -- <comando> …
+# ou, após release:
+./target/release/shrimp-cli <comando> …
+```
 
-### Database (v1)
+### Boas-vindas
+
+```bash
+cargo run -- welcome
+```
+
+### Key-value v1 (`Database` / `SHRIMPSQ`)
+
+```bash
+mkdir -p data
+cargo run -- init   ./data/shrimp.db
+cargo run -- set    ./data/shrimp.db chave "valor"
+cargo run -- get    ./data/shrimp.db chave
+cargo run -- exists ./data/shrimp.db chave
+cargo run -- delete ./data/shrimp.db chave
+cargo run -- scan   ./data/shrimp.db
+cargo run -- help
+```
+
+### Key-value v2 (`PagedDatabase` / `SHRPAGE`)
+
+```bash
+cargo run -- paged init     ./data/ocean.db
+cargo run -- paged put      ./data/ocean.db chave "valor"
+cargo run -- paged get      ./data/ocean.db chave
+cargo run -- paged exists   ./data/ocean.db chave
+cargo run -- paged validate ./data/ocean.db
+cargo run -- paged compact  ./data/ocean.db
+cargo run -- paged help
+```
+
+`paged put` grava pares opacos. **Não** cria tabelas relacionais.
+
+### Shell de consultas
+
+```bash
+cargo run -- shell
+cargo run -- shell ./data/demo.db
+```
+
+| Comando do shell | Função |
+| --- | --- |
+| `CONNECT <caminho>` | abre ou cria um `PagedDatabase` (troca de arquivo na sessão) |
+| `TABLES` | lista tabelas do `PersistentCatalog` |
+| `HELP` | ajuda |
+| `CLEAR` | limpa o terminal (ANSI) |
+| `EXIT` / `QUIT` | fecha o banco (se aberto) e sai |
+
+`CONNECT` é meta-comando do shell. `GLUE WITH` (duas palavras) é JOIN na
+linguagem.
+
+Statements terminam em `;` e podem ser multilinha. Suportados no shell via
+`run_sql`:
+
+- `HATCH TABLE …` (criar tabela)
+- `ADD INTO … VALUES …` (inserir literais)
+- `BRINGME …` (consulta)
+
+Ainda não: `UPDATE`, `FISH OUT`, `SINK TABLE`, `RESHAPE TABLE`.
+
+Playbook para colar à mão:
+[`examples/shell_playbook.shrimp`](examples/shell_playbook.shrimp).
+
+### Demo automática (`iniciar` / `gravar`)
+
+Roda uma sequência tipada no terminal (countdown 5 s, digita SQL multilinha,
+mostra o resultado 4 s, limpa a tela, no fim `welcome`). Serve para o usuário
+ver o fluxo sem colar comandos à mão.
+
+```bash
+./iniciar
+# equivalente:
+cargo run -- gravar
+cargo run -- iniciar
+```
+
+Usa `./data/demo_video.db` (apagado e recriado a cada execução). Tabelas de
+exemplo: `oceano` e `aquario` (nomes, tamanho, água doce/salgada, pH).
+
+---
+
+## Vocabulário ShrimpSQL ↔ SQL
+
+| ShrimpSQL | SQL tradicional | Estado |
+| --- | --- | --- |
+| `BRINGME` | `SELECT` | executa |
+| `UNIQUE` | `DISTINCT` | executa |
+| `FROM` | `FROM` | executa |
+| `GLUE WITH` | `JOIN` / `INNER JOIN` | executa (NestedLoopJoin) |
+| `INNER GLUE WITH` | `INNER JOIN` | executa |
+| `LEFT GLUE WITH` | `LEFT JOIN` | executa |
+| `RIGHT GLUE WITH` | `RIGHT JOIN` | executa |
+| `CROSS GLUE WITH` | `CROSS JOIN` | executa |
+| `ON` | `ON` | executa (só `TRUE` casa) |
+| `WHERE` | `WHERE` | executa |
+| `GROUP BY` | `GROUP BY` | executa |
+| `HAVING` | `HAVING` | executa |
+| `SORT BY` | `ORDER BY` | executa |
+| `ASC` / `DESC` | `ASC` / `DESC` | executa |
+| `OFFSET` / `LIMIT` | `OFFSET` / `LIMIT` | executa |
+| `AS` | `AS` | executa |
+| `COUNT` | `COUNT` | executa (`COUNT(*)` e `COUNT(expr)`) |
+| `HATCH TABLE` | `CREATE TABLE` | executa (`run_sql` / shell) |
+| `ADD INTO` | `INSERT INTO` | executa (só literais em `VALUES`) |
+| `VALUES` | `VALUES` | executa com `ADD INTO` |
+| `UPDATE` / `SET` | `UPDATE` / `SET` | reconhecido, não executa |
+| `FISH OUT` | `DELETE FROM` | reconhecido, não executa |
+| `SINK TABLE` | `DROP TABLE` | keyword, não implementado |
+| `RESHAPE TABLE` | `ALTER TABLE` | keyword, não implementado |
+| `AND` / `OR` / `NOT` | iguais | executa |
+| `NULL` / `TRUE` / `FALSE` | iguais | executa |
+| `INTEGER` / `FLOAT` / `STRING` / `BOOLEAN` | tipos de coluna | em `HATCH TABLE` |
+
+Tipos de coluna aceitam sinônimos: `INT`; `REAL` / `DOUBLE`; `TEXT` / `VARCHAR`;
+`BOOL`.
+
+Regras rápidas:
+
+- Statements terminam com `;`
+- Keywords case-insensitive; identificadores unquoted → lowercase
+- `CROSS GLUE WITH` não aceita `ON`; os outros JOINs exigem `ON`
+- Comentários na linguagem: `--` e `/* … */`
+
+Especificação completa:
+[`docs/QUERY_LANGUAGE_SPEC.md`](docs/QUERY_LANGUAGE_SPEC.md).
+
+### Exemplos
+
+```sql
+HATCH TABLE oceano (
+  id INTEGER NOT NULL,
+  nome STRING NOT NULL,
+  tamanho_cm FLOAT NULL,
+  tipo_agua STRING NOT NULL
+);
+
+ADD INTO oceano (id, nome, tamanho_cm, tipo_agua) VALUES
+  (1, 'camarao-sete-barbas', 18.0, 'salgada'),
+  (2, 'camarao-pistola', 5.5, 'salgada');
+
+BRINGME nome, tamanho_cm
+FROM oceano
+WHERE tipo_agua = 'salgada'
+SORT BY tamanho_cm DESC
+LIMIT 10;
+
+BRINGME aquario.nome, oceano.tipo_agua
+FROM aquario
+GLUE WITH oceano
+  ON aquario.oceano_id = oceano.id;
+```
+
+---
+
+## Pipeline de query
+
+```
+texto → tokenize → parse → analyze → plan → lower → execute → ExecuteOutput
+```
+
+API de alto nível:
 
 ```rust
-use shrimp_sql::Database;
+use shrimp_sql::query::{run_bringme, run_sql, RunOutput};
+use shrimp_sql::relational::load_catalog;
 
-fn main() -> shrimp_sql::Result<()> {
-    let db = Database::open("./data/shrimp.db")?;
-
-    db.set(b"user:1", b"Carlos")?;
-    let value = db.get(b"user:1")?;          
-    assert!(db.exists(b"user:1")?);
-
-    db.delete(b"user:1")?;
-    db.flush()?;
-    db.close()?;
-    Ok(())
-}
+let mut cat = load_catalog(&db)?;
+let out = run_sql(
+    "BRINGME nome FROM oceano WHERE id = 1;",
+    &db,
+    &mut cat,
+)?;
 ```
 
-### Durabilidade
+- `run_bringme`: só `BRINGME`
+- `run_sql`: `BRINGME`, `HATCH TABLE`, `ADD INTO`
+- `ExecuteOutput`: `columns` (nome + tipo), `schema` (bindings), `tuples`
 
-| Política | Comportamento |
+Operadores físicos: SeqScan, Filter, Project, Sort, Distinct, HashAggregate,
+NestedLoopJoin, Offset, Limit. Execução materializada em memória. Sem hash
+join, sem streaming, sem reordenação de joins.
+
+---
+
+## Camada relacional
+
+Módulo `shrimp_sql::relational` sobre `PagedDatabase`, keyspace reservado
+`\0SHRREL\x01`:
+
+| Peça | Função |
 | --- | --- |
-| `Buffered` (default) | deixa o page cache do OS trabalhar; use `flush` quando quiser um sync mais grosso |
-| `Synchronous` | chama `sync_data` depois de cada mutação confirmada |
+| `PersistentCatalog` | schemas; implementa `query::Catalog` |
+| `create_table` / `HATCH TABLE` | DDL |
+| `RelationStore` | `insert_row` / `get_row` |
+| `TableScan` / SeqScan | leitura por `scan_prefix` |
 
-Nenhuma das duas é blindagem absoluta contra disco mentiroso ou falha física. Em `PagedDatabase`, `Synchronous` **não** torna um split multi-página atómico.
+Linhas e schemas precisam caber em `BTreeConfig::max_val_len`. O shell cria
+bancos novos com `max_val_len = 512`.
+
+---
+
+## API Rust (resumo)
+
+### v1
 
 ```rust
 use shrimp_sql::{Database, DatabaseConfig, Durability};
 
-let cfg = DatabaseConfig::with_durability(Durability::Synchronous);
-let db = Database::open_with_config("./data/shrimp.db", cfg)?;
-```
-
-### Close e Faulted (v1)
-
-- `close()` faz `sync_all`. Se o sync falhar, o handle continua aberto para retry.
-- Se um write falhar e o rollback não puder ser confirmado, o handle fica `Faulted`. Descarte e reabra o arquivo.
-- Em `Buffered`, o rollback confirma o truncate na visão do processo, sem forçar sync da restauração.
-
-### PagedDatabase
-
-```rust
-use shrimp_sql::{PagedDatabase, PagedDatabaseConfig, Durability};
-
-let db = PagedDatabase::create("./data/paged.db")?;
-db.put(b"user:1", b"Ana")?;
-assert_eq!(db.get(b"user:1")?, Some(b"Ana".to_vec()));
+let db = Database::open("./data/shrimp.db")?;
+db.set(b"k", b"v")?;
+assert_eq!(db.get(b"k")?, Some(b"v".to_vec()));
 db.flush()?;
 db.close()?;
 ```
 
-`open_or_create` recusa ficheiros v1. Compactação continua fora desta API. Exemplos: [`examples/database_usage.rs`](examples/database_usage.rs), [`examples/paged_database_usage.rs`](examples/paged_database_usage.rs).
+| Durabilidade | Comportamento |
+| --- | --- |
+| `Buffered` (default) | page cache do OS; `flush` quando quiser sync |
+| `Synchronous` | `sync_data` após cada mutação confirmada |
+
+### v2
+
+```rust
+use shrimp_sql::PagedDatabase;
+
+let db = PagedDatabase::create("./data/paged.db")?;
+db.put(b"k", b"v")?;
+db.scan_prefix(b"k")?;
+db.compact()?;
+db.close()?;
+```
+
+Exemplos: `cargo run --example database_usage`, `paged_database_usage`,
+`basic_usage`.
 
 ---
 
-## O que ainda não fazemos
+## Layout do código
 
-- compactação do log append-only v1 (o ficheiro v1 ainda cresce com update/delete)
-- `delete` / `scan` na API `PagedDatabase`; compactação pública nessa façade
-- WAL e transações
-- vários processos escrevendo no mesmo arquivo
-- SQL, rede, replicação
-- migração automática v1 → paged
+```
+src/
+  engine/      Database + PagedDatabase
+  storage/     v1 file/recovery + page (B+Tree, BufferPool, compact)
+  index/       HashMap chave → offset (só v1)
+  relational/  catálogo + linhas
+  query/       lexer → parser → analyze → plan → lower → execute → run_sql
+  shell/       REPL (só APIs públicas)
+  config/ error/
+docs/          arquitetura, spec da linguagem, ADRs
+examples/      usos + shell_playbook.shrimp
+iniciar        atalho para cargo run -- gravar
+```
 
-Open v1 é O(n) no histórico do log. Chaves e valores vazios são permitidos; o teto default é 16 MiB por lado (`0` = só vazio). Prefixos com tamanhos acima do máximo configurado são tratados como corrupção, mesmo na cauda (limitação do formato v1; ver storage docs).
+Documentação técnica adicional:
 
-O mapa das próximas fases está em [`docs/ROADMAP.md`](docs/ROADMAP.md). Decisões: [`docs/decisions/ADR-001-storage-design.md`](docs/decisions/ADR-001-storage-design.md), [`docs/decisions/ADR-002-page-manager-stage-a.md`](docs/decisions/ADR-002-page-manager-stage-a.md).
+| Doc | Conteúdo |
+| --- | --- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | visão do sistema (v1 + v2 + query) |
+| [`docs/QUERY_LANGUAGE_SPEC.md`](docs/QUERY_LANGUAGE_SPEC.md) | especificação da linguagem |
+| [`docs/decisions/`](docs/decisions/) | ADRs de desenho |
+
+---
+
+## Limitações conhecidas
+
+- Sem WAL / transações / escrita multi-processo
+- Sem `delete` / `scan` estilo v1 em `PagedDatabase`
+- Compactação do log append-only v1 ainda não existe (o arquivo v1 cresce)
+- Sem `UPDATE` / `FISH OUT` / `DROP` / `ALTER` executáveis
+- Só NestedLoopJoin; self-join com o mesmo `TableId` é rejeitado
+- Só agregação `COUNT`; execução materializada
+- Sem rede / replicação
 
 ---
 
 ## Stack
 
-Rust stable · edition 2024 · `thiserror` · `crc32fast` · `tempfile` / `criterion` (dev)
-
-Nada de RocksDB, SQLite, Postgres ou ORM por baixo. `unsafe` continua proibido.
-
----
-
-## License
-
-MIT. Ver [`LICENSE`](LICENSE).
+Rust stable · edition 2024 · `thiserror` · `crc32fast` · `image` /
+`terminal_size` (banner) · `tempfile` / `criterion` (dev)

@@ -1,72 +1,75 @@
-# ADR-001: Append-only log with HashMap index
+# ADR-001: Log append-only com índice HashMap
 
-- Status: Accepted (still in force after Phase 1 hardening)
+- Status: Accepted (ainda em vigor após hardening da Phase 1)
 - Date: 2026-12-02
-- Updated: 2026-12-02 (hardening clarifications)
-- Deciders: ShrimpSQL core engineering
+- Updated: 2026-12-02 (clarificações de hardening)
+- Deciders: engenharia core do ShrimpSQL
 
-## Context
+## Contexto
 
-ShrimpSQL needs a durable, from-scratch storage foundation before pages,
-B-Trees, WAL, or a query language exist. The first milestone must:
+O ShrimpSQL precisa de uma base de storage durável, escrita do zero, antes de
+páginas, B-Trees, WAL ou linguagem de query. O primeiro marco precisa:
 
-- persist key/value bytes to a real file
-- survive process restart
-- recover from torn writes at the end of the file
-- remain simple enough to test thoroughly
+- persistir bytes key/value num arquivo real
+- sobreviver a restart do processo
+- recuperar de torn writes no final do arquivo
+- permanecer simples o bastante para testar a fundo
 
-## Decision
+## Decisão
 
-Use an append-only binary log plus an in-memory `HashMap` index:
+Usar um log binário append-only + índice `HashMap` em memória:
 
-- Every `set` or `delete` appends a new record; old bytes are never overwritten.
-- Deletes are recorded as tombstones (`op = Delete`).
-- On open, the engine scans the file, validates checksums, and rebuilds the
-  HashMap so each key points at its latest live record.
-- Incomplete records at EOF are truncated; mid-file corruption fails open.
+- Todo `set` ou `delete` appenda um record novo; bytes antigos nunca são
+  sobrescritos.
+- Deletes viram tombstones (`op = Delete`).
+- No open, o motor varre o arquivo, valida checksums e reconstrói o HashMap
+  para cada chave apontar para o record vivo mais recente.
+- Records incompletos no EOF são truncados; corrupção no meio do arquivo
+  faz o open falhar.
 
-Hardening did not replace this model. It tightened rollback, header validation,
-recovery classification, and fault handling around the same design.
+O hardening não trocou esse modelo. Apertou rollback, validação de header,
+classificação de recovery e handling de fault em cima do mesmo desenho.
 
-## Recovery classification (v1)
+## Classificação de recovery (v1)
 
-- Incomplete tail: well-formed prefix within configured maxima, but not enough
-  trailing bytes for the declared body + CRC.
-- Corruption: bad opcode, delete invariant break, lengths above maxima, size
-  overflow, or checksum mismatch when all bytes are present.
+- Tail incompleto: prefixo bem formado dentro dos máximos configurados, mas
+  sem bytes suficientes no final para body + CRC declarados.
+- Corrupção: opcode ruim, quebra de invariante de delete, lengths acima do
+  máximo, overflow de size, ou checksum mismatch quando todos os bytes estão
+  presentes.
 
-Limitation: a torn write that leaves a full prefix with absurd lengths above
-the configured max is reported as corruption. A later format version could add
-stronger framing if we need a safer distinction.
+Limitação: um torn write que deixa um prefixo completo com lengths absurdas
+acima do max configurado é reportado como corrupção. Uma versão futura do
+formato pode acrescentar framing mais forte se precisarmos de distinção mais
+segura.
 
-## Consequences
+## Consequências
 
-### Positive
+### Positivas
 
-- Simple crash model: torn writes only affect the tail.
-- Easy to reason about and to fuzz with partial files.
-- Clear separation between physical layout and logical index.
-- Natural path toward compaction and secondary indexes later.
+- Modelo de crash simples: torn write só afeta o tail.
+- Fácil de raciocinar e de fuzzar com arquivos parciais.
+- Separação clara entre layout físico e índice lógico.
+- Caminho natural para compactação e índices secundários depois.
 
-### Negative
+### Negativas
 
-- File grows forever until compaction exists (Phase 2).
-- Open cost is O(n) in number of historical records.
-- HashMap is memory-resident and unordered; large key spaces need a disk
-  index later.
-- No multi-process writers.
+- Arquivo cresce para sempre até existir compactação (Phase 2 restante).
+- Custo de open é O(n) no número de records históricos.
+- HashMap vive em memória e é unordered; keyspaces grandes pedem índice em
+  disco depois.
+- Sem writers multi-processo.
 
-## Alternatives considered
+## Alternativas consideradas
 
-| Alternative | Why not now |
+| Alternativa | Por que não agora |
 | --- | --- |
-| Update-in-place records | Harder torn-write recovery; more complex free-space management |
-| JSON / text log | Violates binary storage requirement; slower and ambiguous |
-| Embed SQLite / RocksDB | Conflicts with building our own storage |
-| B-Tree from day one | Correct long-term, but delays a working durable MVP |
+| Records update-in-place | Recovery de torn write mais difícil; free-space mais complexo |
+| Log JSON / texto | Viola requisito de storage binário; mais lento e ambíguo |
+| Embutir SQLite / RocksDB | Conflita com construir o próprio storage |
+| B-Tree desde o dia 1 | Correto a longo prazo, mas atrasa um MVP durável |
 
-## References
+## Referências
 
-- `docs/STORAGE_FORMAT.md`
 - `docs/ARCHITECTURE.md`
-- `docs/ROADMAP.md`
+- `README.md`

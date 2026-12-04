@@ -145,6 +145,10 @@ impl BTree {
         &self.pool
     }
 
+    pub fn config(&self) -> BTreeConfig {
+        self.state.lock().unwrap().catalog.config
+    }
+
     pub fn len(&self) -> u64 {
         self.state.lock().unwrap().catalog.entry_count
     }
@@ -171,6 +175,51 @@ impl BTree {
                 reason: format!("find_leaf returned internal page {leaf_id}"),
             }),
         }
+    }
+
+    pub fn scan_prefix(&self, prefix: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
+        let g = self.state.lock().unwrap();
+        let cfg = g.catalog.config;
+        let mut leaf_id = self.find_leaf(&g, prefix)?;
+        let mut out = Vec::new();
+        let mut first_leaf = true;
+
+        loop {
+            let node = read_node(&self.pool, leaf_id, &cfg)?;
+            let (entries, right_sibling) = match node {
+                Node::Leaf {
+                    entries,
+                    right_sibling,
+                } => (entries, right_sibling),
+                Node::Internal { .. } => {
+                    return Err(Error::CorruptBTree {
+                        reason: format!("scan_prefix expected leaf, got internal {leaf_id}"),
+                    });
+                }
+            };
+
+            let start = if first_leaf {
+                first_leaf = false;
+                lower_bound_leaf(&entries, prefix)
+            } else {
+                0
+            };
+
+            for ent in entries.iter().skip(start) {
+                if prefix.is_empty() || ent.key.starts_with(prefix) {
+                    out.push((ent.key.clone(), ent.value.clone()));
+                } else {
+                    return Ok(out);
+                }
+            }
+
+            if right_sibling.as_u32() == 0 {
+                break;
+            }
+            leaf_id = right_sibling;
+        }
+
+        Ok(out)
     }
 
     pub fn insert(&self, key: &[u8], value: &[u8]) -> Result<()> {
@@ -786,6 +835,73 @@ mod tests {
         assert!(matches!(err, Error::CorruptBTree { .. }));
         let err = tree.get(b"a").unwrap_err();
         assert!(matches!(err, Error::CorruptBTree { .. }));
+    }
+
+    #[test]
+    fn scan_prefix_empty_returns_all_in_order() {
+        let tree = BTree::create(mem_pool(8), tiny_cfg()).unwrap();
+        tree.insert(b"c", b"3").unwrap();
+        tree.insert(b"a", b"1").unwrap();
+        tree.insert(b"b", b"2").unwrap();
+        let rows = tree.scan_prefix(b"").unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (b"a".to_vec(), b"1".to_vec()),
+                (b"b".to_vec(), b"2".to_vec()),
+                (b"c".to_vec(), b"3".to_vec()),
+            ]
+        );
+    }
+
+    #[test]
+    fn scan_prefix_partial_and_none() {
+        let tree = BTree::create(mem_pool(8), tiny_cfg()).unwrap();
+        for k in [b"aa" as &[u8], b"ab", b"ba", b"bb", b"ca"] {
+            tree.insert(k, b"v").unwrap();
+        }
+        let rows = tree.scan_prefix(b"a").unwrap();
+        assert_eq!(
+            rows.iter().map(|(k, _)| k.as_slice()).collect::<Vec<_>>(),
+            vec![b"aa".as_slice(), b"ab"]
+        );
+        assert!(tree.scan_prefix(b"z").unwrap().is_empty());
+        assert!(tree.scan_prefix(b"abc").unwrap().is_empty());
+    }
+
+    #[test]
+    fn scan_prefix_stops_between_keys() {
+        let tree = BTree::create(mem_pool(8), tiny_cfg()).unwrap();
+        tree.insert(b"apple", b"1").unwrap();
+        tree.insert(b"apricot", b"2").unwrap();
+        tree.insert(b"banana", b"3").unwrap();
+        let rows = tree.scan_prefix(b"ap").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].0, b"apple");
+        assert_eq!(rows[1].0, b"apricot");
+    }
+
+    #[test]
+    fn scan_prefix_across_multiple_leaves() {
+        let tree = BTree::create(mem_pool(8), tiny_cfg()).unwrap();
+        let cap = tiny_cfg().leaf_capacity();
+        let n = cap * 4 + 3;
+        for i in 0..n {
+            let key = format!("{i:04}");
+            tree.insert(key.as_bytes(), b"v").unwrap();
+        }
+        assert!(tree.state.lock().unwrap().catalog.height >= 2);
+        let rows = tree.scan_prefix(b"00").unwrap();
+        assert!(!rows.is_empty());
+        for (k, _) in &rows {
+            assert!(k.starts_with(b"00"), "{k:?}");
+        }
+        for w in rows.windows(2) {
+            assert!(w[0].0 < w[1].0);
+        }
+        let all = tree.scan_prefix(b"").unwrap();
+        assert_eq!(all.len(), n);
+        tree.validate().unwrap();
     }
 
     #[test]

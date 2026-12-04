@@ -6,7 +6,9 @@ use terminal_size::{Width, terminal_size};
 const MASCOT_PNG: &[u8] = include_bytes!("../assets/shrimp-mascot.png");
 
 const ALPHA_CUTOFF: u8 = 28;
-const MASCOT_COLS: u32 = 36;
+
+const MASCOT_COLS: u32 = 48;
+const MASCOT_COLS_MIN: u32 = 32;
 const DEFAULT_COLS: u16 = 80;
 
 const ORANGE: (u8, u8, u8) = (0xf2, 0x5c, 0x05);
@@ -47,23 +49,23 @@ fn terminal_cols() -> u16 {
 fn print_rich_banner(out: &mut impl Write) -> io::Result<()> {
     let img = image::load_from_memory(MASCOT_PNG).map_err(io::Error::other)?;
     let term_w = terminal_cols() as u32;
-    let art_cols = MASCOT_COLS.min(term_w.saturating_sub(42).max(28));
+
+    let art_cols = MASCOT_COLS
+        .min(term_w.saturating_sub(2))
+        .max(MASCOT_COLS_MIN.min(term_w.saturating_sub(2).max(16)));
     let art_lines = render_mascot_lines(&img, art_cols);
-    let card = welcome_card_lines();
-    let rows = art_lines.len().max(card.len());
-    let gap = "   ";
 
     writeln!(out)?;
-    for i in 0..rows {
-        if let Some(line) = art_lines.get(i) {
-            write!(out, "{line}")?;
+    for line in &art_lines {
+        writeln!(out, "{line}")?;
+    }
+    writeln!(out)?;
+    for text in welcome_card_lines() {
+        if text.is_empty() {
+            writeln!(out)?;
         } else {
-            write!(out, "{}", " ".repeat(art_cols as usize))?;
+            writeln!(out, "{text}")?;
         }
-        if let Some(text) = card.get(i) {
-            write!(out, "{gap}{text}")?;
-        }
-        writeln!(out)?;
     }
     writeln!(out)?;
     out.flush()
@@ -132,7 +134,6 @@ fn welcome_card_lines() -> Vec<String> {
     let blank = row(String::new(), 0);
 
     vec![
-        String::new(),
         top,
         title,
         divider,
@@ -255,7 +256,7 @@ fn sample_block(img: &RgbaImage, x0: u32, x1: u32, y0: u32, y1: u32) -> Rgba<u8>
         }
     }
 
-    if solid == 0 || solid * 2 < total {
+    if solid == 0 || solid * 5 < total {
         return Rgba([0, 0, 0, 0]);
     }
 

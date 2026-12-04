@@ -1,0 +1,69 @@
+CONNECT ./data/demo.db
+
+HATCH TABLE oceano (
+  id INTEGER NOT NULL,
+  nome STRING NOT NULL,
+  tamanho_cm FLOAT NULL,
+  tipo_agua STRING NOT NULL
+);
+
+HATCH TABLE aquario (
+  id INTEGER NOT NULL,
+  nome STRING NOT NULL,
+  tamanho_cm FLOAT NULL,
+  ph_ideal FLOAT NOT NULL,
+  oceano_id INTEGER NULL
+);
+
+TABLES
+
+ADD INTO oceano (id, nome, tamanho_cm, tipo_agua) VALUES
+  (1, 'camarao-sete-barbas', 18.0, 'salgada'),
+  (2, 'camarao-pistola', 5.5, 'salgada'),
+  (3, 'camarao-rosa', 14.0, 'salgada'),
+  (4, 'camarao-de-agua-doce', 12.5, 'doce'),
+  (5, 'camarao-fantasma', 4.0, 'doce');
+
+ADD INTO aquario (id, nome, tamanho_cm, ph_ideal, oceano_id) VALUES
+  (1, 'camarao-cristal', 3.0, 6.5, 5),
+  (2, 'camarao-cereja', 2.5, 7.0, 4),
+  (3, 'camarao-azul', 3.5, 6.8, 5),
+  (4, 'camarao-tigre', 4.0, 7.2, NULL);
+
+BRINGME * FROM oceano;
+
+BRINGME nome, tipo_agua FROM oceano WHERE id = 2;
+
+BRINGME nome FROM oceano WHERE tamanho_cm > 10;
+
+BRINGME nome, tamanho_cm
+FROM oceano
+SORT BY tamanho_cm DESC
+OFFSET 1
+LIMIT 2;
+
+BRINGME UNIQUE tipo_agua FROM oceano;
+
+BRINGME COUNT(*) FROM oceano;
+
+BRINGME tipo_agua, COUNT(*) AS n
+FROM oceano
+GROUP BY tipo_agua
+HAVING COUNT(*) > 1
+SORT BY tipo_agua;
+
+BRINGME aquario.nome, oceano.nome, oceano.tipo_agua
+FROM aquario
+GLUE WITH oceano
+  ON aquario.oceano_id = oceano.id;
+
+BRINGME aquario.nome, oceano.nome
+FROM aquario
+LEFT GLUE WITH oceano
+  ON aquario.oceano_id = oceano.id;
+
+BRINGME aquario.nome AS no_aquario, oceano.nome AS no_oceano
+FROM aquario
+GLUE WITH oceano ON aquario.oceano_id = oceano.id
+WHERE oceano.tipo_agua = 'doce'
+SORT BY aquario.nome;

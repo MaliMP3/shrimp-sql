@@ -51,7 +51,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let db = PagedDatabase::create_with_config(&custom, cfg)?;
         db.put(b"id", b"42")?;
-
+        let report = db.compact()?;
+        println!(
+            "compact pages {} -> {} (live {})",
+            report.pages_before, report.pages_after, report.live_pages
+        );
+        assert_eq!(db.get(b"id")?, Some(b"42".to_vec()));
         db.close()?;
         println!("Synchronous paged round-trip ok");
     }

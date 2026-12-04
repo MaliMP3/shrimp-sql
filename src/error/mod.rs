@@ -50,6 +50,36 @@ pub enum Error {
     #[error("database faulted: {reason}")]
     Faulted { reason: String },
 
+    #[error("lex error at {line}:{column}: {message}")]
+    Lex {
+        message: String,
+        line: u32,
+        column: u32,
+    },
+
+    #[error("parse error at {line}:{column}: {message}")]
+    Parse {
+        message: String,
+        line: u32,
+        column: u32,
+    },
+
+    #[error("semantic error at {line}:{column}: {message}")]
+    Semantic {
+        message: String,
+        line: u32,
+        column: u32,
+    },
+
+    #[error("plan error: {message}")]
+    Plan { message: String },
+
+    #[error("relational error: {message}")]
+    Relational { message: String },
+
+    #[error("execute error: {message}")]
+    Execute { message: String },
+
     #[error("{0}")]
     Usage(String),
 }
@@ -64,6 +94,48 @@ impl Error {
     pub fn invalid_config(reason: impl Into<String>) -> Self {
         Self::InvalidConfig {
             reason: reason.into(),
+        }
+    }
+
+    pub fn lex(message: impl Into<String>, line: u32, column: u32) -> Self {
+        Self::Lex {
+            message: message.into(),
+            line,
+            column,
+        }
+    }
+
+    pub fn parse(message: impl Into<String>, line: u32, column: u32) -> Self {
+        Self::Parse {
+            message: message.into(),
+            line,
+            column,
+        }
+    }
+
+    pub fn semantic(message: impl Into<String>, line: u32, column: u32) -> Self {
+        Self::Semantic {
+            message: message.into(),
+            line,
+            column,
+        }
+    }
+
+    pub fn plan(message: impl Into<String>) -> Self {
+        Self::Plan {
+            message: message.into(),
+        }
+    }
+
+    pub fn relational(message: impl Into<String>) -> Self {
+        Self::Relational {
+            message: message.into(),
+        }
+    }
+
+    pub fn execute(message: impl Into<String>) -> Self {
+        Self::Execute {
+            message: message.into(),
         }
     }
 }

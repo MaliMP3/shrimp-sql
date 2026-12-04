@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Atalho para gravar o vídeo demo do shell ShrimpSQL.
+set -euo pipefail
+cd "$(dirname "$0")"
+exec cargo run --quiet -- gravar

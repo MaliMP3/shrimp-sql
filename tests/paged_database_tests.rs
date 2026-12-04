@@ -1,4 +1,6 @@
-use shrimp_sql::{BTreeConfig, Database, Durability, Error, PagedDatabase, PagedDatabaseConfig};
+use shrimp_sql::{
+    BTreeConfig, CompactReport, Database, Durability, Error, PagedDatabase, PagedDatabaseConfig,
+};
 use tempfile::tempdir;
 
 #[test]
@@ -143,4 +145,108 @@ fn many_puts_then_validate() {
     assert_eq!(db.len().unwrap(), 200);
     db.validate().unwrap();
     assert_eq!(db.get(b"0042").unwrap(), Some(b"v".to_vec()));
+}
+
+#[test]
+fn compact_report_is_publicly_importable() {
+    let report = CompactReport {
+        pages_before: 10,
+        pages_after: 4,
+        live_pages: 3,
+        free_pages: 2,
+        orphans_dropped: 1,
+    };
+    assert_eq!(report.pages_after, report.live_pages + 1);
+
+    let via_page: shrimp_sql::storage::page::CompactReport = report.clone();
+    assert_eq!(via_page, report);
+
+    let via_compact_mod: shrimp_sql::storage::page::compact::CompactReport = report;
+    assert_eq!(via_compact_mod.orphans_dropped, 1);
+}
+
+#[test]
+fn compact_public_api_preserves_keys_and_config() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("pub-compact.db");
+    let cfg = PagedDatabaseConfig {
+        durability: Durability::Synchronous,
+        pool_frames: 20,
+        btree: BTreeConfig {
+            max_key_len: 16,
+            max_val_len: 16,
+        },
+    };
+    let db = PagedDatabase::create_with_config(&path, cfg.clone()).unwrap();
+    for i in 0..30u32 {
+        db.put(format!("k{i:02}").as_bytes(), b"x").unwrap();
+    }
+    let before = std::fs::metadata(&path).unwrap().len();
+    let report = db.compact().unwrap();
+    assert!(report.pages_after <= report.pages_before);
+    assert_eq!(db.config().unwrap(), cfg);
+    assert_eq!(db.get(b"k07").unwrap(), Some(b"x".to_vec()));
+    let after = std::fs::metadata(&path).unwrap().len();
+    assert!(after <= before);
+    db.close().unwrap();
+}
+
+#[test]
+fn scan_prefix_empty_partial_none_and_order() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("scan.db");
+    let db = PagedDatabase::create(&path).unwrap();
+    db.put(b"user:2", b"Bo").unwrap();
+    db.put(b"user:1", b"Ana").unwrap();
+    db.put(b"cfg:x", b"1").unwrap();
+
+    let all = db.scan_prefix(b"").unwrap();
+    assert_eq!(all.len(), 3);
+    assert!(all.windows(2).all(|w| w[0].0 < w[1].0));
+
+    let users = db.scan_prefix(b"user:").unwrap();
+    assert_eq!(
+        users,
+        vec![
+            (b"user:1".to_vec(), b"Ana".to_vec()),
+            (b"user:2".to_vec(), b"Bo".to_vec()),
+        ]
+    );
+    assert!(db.scan_prefix(b"missing").unwrap().is_empty());
+    assert_eq!(db.get(b"user:1").unwrap(), Some(b"Ana".to_vec()));
+}
+
+#[test]
+fn scan_prefix_persists_across_reopen() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("scan-reopen.db");
+    {
+        let db = PagedDatabase::create_with_config(
+            &path,
+            PagedDatabaseConfig {
+                durability: Durability::Buffered,
+                pool_frames: 16,
+                btree: BTreeConfig {
+                    max_key_len: 16,
+                    max_val_len: 16,
+                },
+            },
+        )
+        .unwrap();
+        for i in 0..50u32 {
+            db.put(format!("k{i:02}").as_bytes(), b"v").unwrap();
+        }
+        db.put(b"zz", b"end").unwrap();
+        let mid = db.scan_prefix(b"k1").unwrap();
+        assert!(!mid.is_empty());
+        assert!(mid.iter().all(|(k, _)| k.starts_with(b"k1")));
+        db.flush().unwrap();
+        db.close().unwrap();
+    }
+    let db = PagedDatabase::open(&path).unwrap();
+    let rows = db.scan_prefix(b"k0").unwrap();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|(k, _)| k.starts_with(b"k0")));
+    assert_eq!(db.scan_prefix(b"").unwrap().len(), 51);
+    db.validate().unwrap();
 }
