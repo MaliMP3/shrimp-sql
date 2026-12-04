@@ -1,5 +1,3 @@
-
-
 use std::io::Cursor;
 use std::path::PathBuf;
 
@@ -156,7 +154,7 @@ fn invalid_query() {
 fn unknown_table_hints_kv_vs_catalog() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("kv_only.db");
-    
+
     {
         let db = PagedDatabase::create_with_config(&path, default_shell_db_config()).unwrap();
         db.put(b"camaroes:sete-barbas", b"camarao").unwrap();
@@ -221,8 +219,7 @@ fn result_formatting() {
 fn invalid_path() {
     let mut shell = Shell::new();
     let mut out = Vec::new();
-    
-    
+
     let dir = tempdir().unwrap();
     let blocker = dir.path().join("not_a_directory");
     std::fs::write(&blocker, b"x").unwrap();
@@ -298,7 +295,7 @@ fn parse_shell_args_path_and_reject_extra() {
 fn connect_not_confused_with_glue_with() {
     let mut shell = Shell::new();
     let text = feed(&mut shell, &["GLUE WITH t ON a = b;"]);
-    
+
     assert!(text.contains("no database open"));
 }
 

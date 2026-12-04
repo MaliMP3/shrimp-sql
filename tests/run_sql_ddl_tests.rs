@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::PagedDatabase;
 use shrimp_sql::query::{RunOutput, run_sql};
 use shrimp_sql::relational::{Value, load_catalog};

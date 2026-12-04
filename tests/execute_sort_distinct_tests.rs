@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Literal};
 use shrimp_sql::query::physical::PhysicalPlan;
@@ -63,12 +61,12 @@ fn seed_sort_table(path: &std::path::Path) {
         )
         .unwrap();
     let store = RelationStore::new(&db);
-    
+
     let rows = [
         (1, "c", Some(2.0)),
         (1, "a", Some(1.0)),
         (2, "b", None),
-        (1, "a", Some(1.0)), 
+        (1, "a", Some(1.0)),
         (2, "a", Some(3.0)),
         (1, "b", Some(f64::NAN)),
     ];
@@ -137,7 +135,6 @@ fn sort_multi_key_and_stability() {
     seed_sort_table(&path);
     let db = open_relational(&path);
 
-    
     let out = run_sql(
         &db,
         "BRINGME grp, nome, val FROM items SORT BY grp ASC, nome ASC;",
@@ -158,7 +155,7 @@ fn sort_multi_key_and_stability() {
             )
         })
         .collect();
-    
+
     assert_eq!(pairs[0], (1, "a".into()));
     assert_eq!(pairs[1], (1, "a".into()));
     assert_eq!(pairs[2], (1, "b".into()));
@@ -175,7 +172,7 @@ fn sort_nulls_last_asc_first_desc() {
 
     let out = run_sql(&db, "BRINGME val FROM items SORT BY val ASC;");
     let last = out.tuples.last().unwrap().values()[0].clone();
-    assert_eq!(last, Value::Null); 
+    assert_eq!(last, Value::Null);
 
     let finites_then_nan: Vec<_> = out
         .tuples
@@ -183,11 +180,11 @@ fn sort_nulls_last_asc_first_desc() {
         .map(|t| t.values()[0].clone())
         .filter(|v| !matches!(v, Value::Null))
         .collect();
-    
+
     assert!(matches!(finites_then_nan.last(), Some(Value::Float(f)) if f.is_nan()));
 
     let out = run_sql(&db, "BRINGME val FROM items SORT BY val DESC;");
-    assert_eq!(out.tuples[0].values()[0], Value::Null); 
+    assert_eq!(out.tuples[0].values()[0], Value::Null);
 }
 
 #[test]
@@ -198,7 +195,7 @@ fn distinct_keeps_first_occurrence() {
     let db = open_relational(&path);
 
     let out = run_sql(&db, "BRINGME UNIQUE grp, nome, val FROM items;");
-    
+
     assert_eq!(out.tuples.len(), 5);
 
     let out = run_sql(&db, "BRINGME UNIQUE nome FROM items;");
@@ -210,7 +207,7 @@ fn distinct_keeps_first_occurrence() {
             _ => panic!(),
         })
         .collect();
-    
+
     assert_eq!(names, ["c", "a", "b"]);
 }
 
@@ -229,7 +226,7 @@ fn distinct_float_nan_and_signed_zero() {
             Value::Float(0.0),
             Value::Float(-0.0),
             Value::Float(f64::NAN),
-            Value::Float((-1.0_f64).sqrt()), 
+            Value::Float((-1.0_f64).sqrt()),
             Value::Float(1.0),
             Value::Null,
             Value::Null,
@@ -241,7 +238,7 @@ fn distinct_float_nan_and_signed_zero() {
     }
     let db = open_relational(&path);
     let out = run_sql(&db, "BRINGME UNIQUE x FROM f;");
-    
+
     assert_eq!(out.tuples.len(), 4);
 }
 
@@ -269,16 +266,6 @@ fn sort_incompatible_types_error() {
     let db = open_relational(&path);
     let cat = load_catalog(&db).unwrap();
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
     let logical = plan(
         &analyze(&parse("BRINGME nome FROM items;").unwrap(), &cat).unwrap(),
         &cat,

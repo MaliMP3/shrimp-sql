@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Literal};
 use shrimp_sql::query::physical::PhysicalPlan;
@@ -158,12 +156,10 @@ fn filter_true_false_null() {
     seed_camaroes(&path);
     let db = open_relational(&path);
 
-    
     let out = run_sql(&db, "BRINGME nome FROM camaroes WHERE tamanho > 5;");
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(out.tuples[0].values(), &[Value::String("Ana".into())]);
 
-    
     let out = run_sql(&db, "BRINGME nome FROM camaroes WHERE tamanho = 3;");
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(out.tuples[0].values(), &[Value::String("Cia".into())]);
@@ -179,7 +175,7 @@ fn project_with_expression() {
     assert_eq!(out.tuples.len(), 3);
     assert_eq!(out.tuples[0].values(), &[Value::Integer(2)]);
     assert_eq!(out.tuples[1].values(), &[Value::Integer(3)]);
-    
+
     assert!(out.schema.bindings().is_empty());
 }
 
@@ -252,7 +248,7 @@ fn unsupported_ops_error() {
         alias: None,
         schema: vec![],
     };
-    
+
     let join = PhysicalPlan::NestedLoopJoin {
         join_type: shrimp_sql::query::JoinType::Inner,
         left: Box::new(scan.clone()),
@@ -276,7 +272,6 @@ fn incompatible_expression_at_runtime() {
     let db = open_relational(&path);
     let cat = load_catalog(&db).unwrap();
 
-    
     let logical = plan(
         &analyze(&parse("BRINGME * FROM camaroes;").unwrap(), &cat).unwrap(),
         &cat,
@@ -291,7 +286,7 @@ fn incompatible_expression_at_runtime() {
                     left: Box::new(AnalyzedExpr::Column {
                         column: ResolvedColumnRef {
                             table_id: TableId(0),
-                            column_id: ColumnId(1), 
+                            column_id: ColumnId(1),
                             data_type: DataType::String,
                             nullable: false,
                             table_name: "camaroes".into(),
@@ -336,7 +331,7 @@ fn invalid_binding_after_project() {
     )
     .unwrap();
     let physical = lower(&logical).unwrap();
-    
+
     let bad = PhysicalPlan::Filter {
         input: Box::new(physical),
         predicate: AnalyzedExpr::Column {
@@ -363,9 +358,6 @@ fn invalid_binding_after_project() {
 
 #[test]
 fn binding_not_column_id_as_slot() {
-    
-    
-    
     let dir = tempdir().unwrap();
     let path = dir.path().join("bind.db");
     seed_camaroes(&path);
@@ -373,7 +365,7 @@ fn binding_not_column_id_as_slot() {
     let out = run_sql(&db, "BRINGME tamanho, id FROM camaroes;");
     assert_eq!(out.tuples[0].values()[0], Value::Float(10.0));
     assert_eq!(out.tuples[0].values()[1], Value::Integer(1));
-    
+
     let slot = out
         .schema
         .slot(TableId(0), ColumnId(0))

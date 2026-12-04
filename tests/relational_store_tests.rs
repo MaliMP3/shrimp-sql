@@ -87,7 +87,7 @@ fn monotonic_ids_per_table_and_isolation() {
 
     assert_eq!(a0, RowId(0));
     assert_eq!(a1, RowId(1));
-    assert_eq!(b0, RowId(0)); 
+    assert_eq!(b0, RowId(0));
 
     assert!(store.get_row(&cat, a, RowId(0)).unwrap().is_some());
     assert!(store.get_row(&cat, b, RowId(1)).unwrap().is_none());
@@ -124,7 +124,7 @@ fn persists_across_reopen() {
     let r1 = store.get_row(&cat, tid, RowId(1)).unwrap().unwrap();
     assert_eq!(r0.values[0], Value::String("x".into()));
     assert_eq!(r1.values[0], Value::String("y".into()));
-    
+
     let id = store
         .insert_row(&cat, tid, vec![Value::String("z".into()), Value::Null])
         .unwrap();
@@ -192,7 +192,7 @@ fn coexist_with_kv_and_catalog_reload() {
 #[test]
 fn value_too_large_is_relational_error() {
     let dir = tempdir().unwrap();
-    
+
     let db = PagedDatabase::create_with_config(
         dir.path().join("tiny.db"),
         PagedDatabaseConfig {

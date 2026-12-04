@@ -9,7 +9,6 @@ fn analyze_sql(sql: &str) -> shrimp_sql::query::AnalyzedSelect {
     let stmt = parse(sql).unwrap();
     match analyze(&stmt, &demo_catalog()).unwrap() {
         shrimp_sql::query::AnalyzedStatement::Select(s) => *s,
-        
     }
 }
 
@@ -54,7 +53,7 @@ fn quoted_identifiers_are_case_sensitive() {
 
     let mut catalog = MemoryCatalog::new();
     catalog.add_table("camaroes", [("Nome", DataType::String, false)]);
-    
+
     catalog.add_table("Camaroes", [("id", DataType::Integer, false)]);
 
     let stmt = parse(r#"BRINGME id FROM "Camaroes";"#).unwrap();
@@ -242,7 +241,7 @@ fn parse_preserves_quoted_flag_for_semantic() {
         },
         other => panic!("{other:?}"),
     }
-    
+
     let analyzed = analyze_select(&sel, &demo_catalog()).unwrap();
     assert_eq!(analyzed.projection.len(), 1);
 }

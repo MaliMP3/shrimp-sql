@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::Span;
 use shrimp_sql::query::ast::{BinaryOp, Literal, UnaryOp};
@@ -118,7 +116,6 @@ fn evaluates_literals_of_all_types() {
 
 #[test]
 fn resolves_columns_by_binding_not_column_id_as_slot() {
-    
     let (schema, tuple) = schema_and_tuple(
         vec![(1, 7, 0), (1, 0, 1)],
         vec![Value::String("nome".into()), Value::Integer(99)],
@@ -211,7 +208,6 @@ fn and_or_not_three_valued_logic() {
     let f = lit(Literal::Boolean(false), DataType::Boolean);
     let n = lit(Literal::Null, DataType::Null);
 
-    
     assert_eq!(
         eval(
             &binary(t.clone(), BinaryOp::And, f.clone(), DataType::Boolean),
@@ -240,7 +236,6 @@ fn and_or_not_three_valued_logic() {
         Value::Boolean(false)
     );
 
-    
     assert_eq!(
         eval(
             &binary(f.clone(), BinaryOp::Or, t.clone(), DataType::Boolean),
@@ -269,7 +264,6 @@ fn and_or_not_three_valued_logic() {
         Value::Boolean(true)
     );
 
-    
     assert_eq!(
         eval(&unary(UnaryOp::Not, t, DataType::Boolean), &tuple, &empty).unwrap(),
         Value::Boolean(false)
@@ -341,7 +335,6 @@ fn float_nan_equality_uses_ieee() {
     let tuple = Tuple::new(vec![]);
     let nan = lit(Literal::Float(f64::NAN), DataType::Float);
 
-    
     let eq = binary(nan.clone(), BinaryOp::Eq, nan.clone(), DataType::Boolean);
     assert_eq!(eval(&eq, &tuple, &empty).unwrap(), Value::Boolean(false));
 
@@ -354,7 +347,6 @@ fn incompatible_runtime_types_error() {
     let empty = TupleSchema::new(vec![], 0).unwrap();
     let tuple = Tuple::new(vec![]);
 
-    
     let bad = binary(
         lit(Literal::String("a".into()), DataType::String),
         BinaryOp::Add,

@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::run_bringme;
 use shrimp_sql::query::semantic::DataType;
@@ -152,7 +150,7 @@ fn unique_distinct() {
     seed_demo(&path);
     let db = open_relational(&path);
     let out = bringme(&db, "BRINGME UNIQUE dept_id FROM emps;");
-    
+
     assert_eq!(out.tuples.len(), 3);
 }
 
@@ -173,7 +171,7 @@ SORT BY dept_id;",
     assert_eq!(out.columns.len(), 2);
     assert_eq!(out.columns[0].name, "dept_id");
     assert_eq!(out.columns[1].name, "n");
-    
+
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(
         out.tuples[0].values(),
@@ -194,7 +192,7 @@ fn inner_cross_left_right_joins() {
 FROM emps
 GLUE WITH depts ON emps.dept_id = depts.id;",
     );
-    assert_eq!(inner.tuples.len(), 3); 
+    assert_eq!(inner.tuples.len(), 3);
 
     let cross = bringme(
         &db,
@@ -261,7 +259,7 @@ fn works_after_close_and_reopen() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("reopen.db");
     seed_demo(&path);
-    
+
     {
         let db = open_relational(&path);
         let cat = load_catalog(&db).unwrap();
@@ -296,21 +294,16 @@ fn error_lex_parse_semantic_plan_execute() {
     let err = run_bringme("BRINGME no_col FROM emps;", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Semantic { .. }), "{err}");
 
-    
     let err = run_bringme("ADD INTO emps (id) VALUES (9);", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Execute { .. }), "{err}");
 
-    
     let err = run_bringme("BRINGME id / 0 FROM emps;", &db, &cat).unwrap_err();
     assert!(matches!(err, Error::Execute { .. }), "{err}");
 
-    
-    
-    
     use shrimp_sql::query::{analyze, lower, parse, plan};
     let analyzed = analyze(&parse("BRINGME id FROM emps;").unwrap(), &cat).unwrap();
     let mut logical = plan(&analyzed, &cat).unwrap();
-    
+
     logical = shrimp_sql::query::LogicalPlan::Limit {
         input: Box::new(logical),
         count: -1,

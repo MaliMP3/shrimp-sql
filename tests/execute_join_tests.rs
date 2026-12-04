@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Literal};
 use shrimp_sql::query::physical::PhysicalPlan;
@@ -141,7 +139,7 @@ FROM emps
 GLUE WITH depts
   ON emps.dept_id = depts.id;",
     );
-    
+
     assert_eq!(out.tuples.len(), 2);
     assert_eq!(
         out.tuples[0].values(),
@@ -210,7 +208,7 @@ FROM emps
 RIGHT GLUE WITH depts
   ON emps.dept_id = depts.id;",
     );
-    
+
     assert_eq!(out.tuples.len(), 3);
     let legal = out
         .tuples
@@ -234,11 +232,10 @@ FROM emps
 GLUE WITH depts
   ON emps.dept_id = depts.id AND depts.id > 10;",
     );
-    
+
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(out.tuples[0].values()[0], Value::String("Bia".into()));
 
-    
     let out = run_sql(
         &db,
         "BRINGME emps.nome FROM emps GLUE WITH depts ON emps.dept_id = depts.id;",
@@ -270,7 +267,7 @@ fn empty_tables() {
                 vec![ColumnDef::new("id", ColumnType::Integer, false)],
             )
             .unwrap();
-        
+
         let store = RelationStore::new(&db);
         store
             .insert_row(&cat, bid, vec![Value::Integer(1)])
@@ -287,7 +284,7 @@ fn empty_tables() {
         &db,
         "BRINGME a.id, b.id FROM a LEFT GLUE WITH b ON a.id = b.id;",
     );
-    assert!(out.tuples.is_empty()); 
+    assert!(out.tuples.is_empty());
 
     let out = run_sql(
         &db,
@@ -356,7 +353,7 @@ fn same_column_name_different_tables() {
 FROM emps
 GLUE WITH depts ON emps.dept_id = depts.id;",
     );
-    
+
     assert_eq!(out.schema.bindings().len(), 2);
     assert_ne!(
         out.schema.bindings()[0].table_id,
@@ -384,7 +381,7 @@ fn incompatible_on_expression_errors() {
     )
     .unwrap();
     let physical = lower(&logical).unwrap();
-    
+
     let bad = match physical {
         PhysicalPlan::Project { input, .. } => match *input {
             PhysicalPlan::NestedLoopJoin {
@@ -457,7 +454,6 @@ fn self_join_duplicate_bindings_error() {
     let db = open_relational(&path);
     let cat = load_catalog(&db).unwrap();
 
-    
     let scan = PhysicalPlan::SeqScan {
         table_id: TableId(0),
         table_name: "emps".into(),

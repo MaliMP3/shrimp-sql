@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::query::semantic::{AnalyzedExpr, AnalyzedStatement, Catalog, DataType};
 use shrimp_sql::query::{LogicalPlan, analyze, demo_catalog, parse, plan};
 use shrimp_sql::relational::{ColumnDef, ColumnType, RelationStore, TableId, Value, load_catalog};
@@ -58,8 +56,6 @@ fn seed_demo_tables(path: &std::path::Path) {
     )
     .unwrap();
 
-    
-    
     let camaroes = TableId(cat.resolve_table("camaroes").unwrap().0);
     let store = RelationStore::new(&db);
     store
@@ -226,7 +222,6 @@ fn persisted_column_types_flow_into_plan_schema() {
     assert_eq!(logical.schema()[1].data_type, DataType::String);
     assert_eq!(logical.schema()[2].data_type, DataType::Float);
 
-    
     let analyzed = analyze(&parse("BRINGME id, tamanho FROM camaroes;").unwrap(), &cat).unwrap();
     match analyzed {
         AnalyzedStatement::Select(sel) => {

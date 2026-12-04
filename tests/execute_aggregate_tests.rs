@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::physical::PhysicalPlan;
 use shrimp_sql::query::planner::AggregateOutput;
@@ -123,7 +121,7 @@ fn count_expr_skips_null() {
     let db = open_relational(&path);
     let out = run_sql(&db, "BRINGME COUNT(qtd) FROM sales;");
     assert_eq!(out.tuples.len(), 1);
-    assert_eq!(out.tuples[0].values(), &[Value::Integer(4)]); 
+    assert_eq!(out.tuples[0].values(), &[Value::Integer(4)]);
 }
 
 #[test]
@@ -137,7 +135,7 @@ fn group_by_multiple_keys() {
         "BRINGME regiao, produto, COUNT(*) FROM sales GROUP BY regiao, produto;",
     );
     assert_eq!(out.tuples.len(), 3);
-    
+
     assert_eq!(
         out.tuples[0].values(),
         &[
@@ -207,7 +205,7 @@ fn having_true_false_null() {
         &db,
         "BRINGME regiao, COUNT(*) FROM sales GROUP BY regiao HAVING COUNT(*) > 2;",
     );
-    
+
     assert_eq!(out.tuples.len(), 1);
     assert_eq!(out.tuples[0].values()[0], Value::String("sul".into()));
     assert_eq!(out.tuples[0].values()[1], Value::Integer(3));
@@ -218,7 +216,6 @@ fn having_true_false_null() {
     );
     assert!(out.tuples.is_empty());
 
-    
     let out = run_sql(
         &db,
         "BRINGME regiao, COUNT(*) FROM sales GROUP BY regiao HAVING COUNT(*) = NULL;",
@@ -242,7 +239,7 @@ HAVING COUNT(*) >= 2
 SORT BY regiao ASC
 LIMIT 10;",
     );
-    
+
     assert_eq!(out.tuples.len(), 2);
     assert_eq!(out.tuples[0].values()[0], Value::String("norte".into()));
     assert_eq!(out.tuples[1].values()[0], Value::String("sul".into()));
@@ -255,7 +252,7 @@ fn group_by_float_nan_and_signed_zero() {
     seed_sales(&path);
     let db = open_relational(&path);
     let out = run_sql(&db, "BRINGME preco, COUNT(*) FROM sales GROUP BY preco;");
-    
+
     assert_eq!(out.tuples.len(), 4);
 }
 
@@ -266,7 +263,7 @@ fn aggregate_binding_missing_errors() {
     seed_sales(&path);
     let db = open_relational(&path);
     let cat = load_catalog(&db).unwrap();
-    
+
     let logical = plan(
         &analyze(&parse("BRINGME regiao FROM sales;").unwrap(), &cat).unwrap(),
         &cat,

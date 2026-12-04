@@ -1,5 +1,3 @@
-
-
 use shrimp_sql::Error;
 use shrimp_sql::query::ast::{BinaryOp, Ident, JoinType, Literal};
 use shrimp_sql::query::planner::{AggregateOutput, LogicalField, LogicalPlan};
