@@ -13,11 +13,12 @@ jobs:
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-latest (arm64) keeps failing to acquire hosted runners
+        # under GitHub capacity limits; re-add when stable.
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout
